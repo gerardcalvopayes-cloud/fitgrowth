@@ -43,8 +43,8 @@ export function moveContact(data: AppData, leadId: string, stageId: string, orde
   return { ...data, leads: data.leads.map(item => item.id === leadId ? { ...next, score: scored.score, scoreFactors: scored.factors } : item), tasks: stage.semantic === "lost" ? data.tasks.map(task => task.leadId === leadId && task.status === "pending" ? { ...task, status: "cancelled" as const } : task) : data.tasks, activities: [{ id: uid("activity"), gymId: lead.gymId, leadId, type: "stage_changed", text: `Etapa cambiada de ${old?.name ?? "Sin etapa"} a ${stage.name}`, createdAt: now, metadata: { from: lead.stageId, to: stageId } }, ...data.activities] };
 }
 export function upsertTask(data: AppData, task: CrmTask): AppData { const exists = data.tasks.some(t => t.id === task.id); return { ...data, tasks: exists ? data.tasks.map(t => t.id === task.id ? task : t) : [task, ...data.tasks] }; }
-export function toggleTask(data: AppData, id: string): AppData {
-  const task = data.tasks.find(t => t.id === id); if (!task) return data; const now = new Date().toISOString(); const completed = task.status !== "completed";
+export function toggleTask(data: AppData, id: string, now = new Date().toISOString()): AppData {
+  const task = data.tasks.find(t => t.id === id); if (!task) return data; const completed = task.status !== "completed";
   return { ...data, tasks: data.tasks.map(t => t.id === id ? { ...t, status: completed ? "completed" : "pending", completedAt: completed ? now : undefined } : t), activities: completed ? [{ id: uid("activity"), gymId: task.gymId, leadId: task.leadId, type: "task_completed", text: `Tarea completada: ${task.title}`, createdAt: now }, ...data.activities] : data.activities };
 }
 export function crmMetrics(data: AppData, gymId: string) {

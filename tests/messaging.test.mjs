@@ -4,7 +4,7 @@ import test from "node:test";
 
 const hook = registerHooks({
   resolve(specifier, context, next) {
-    if (context.parentURL?.endsWith(".ts") && specifier.startsWith("./") && !specifier.endsWith(".ts")) {
+    if (context.parentURL?.endsWith(".ts") && /^\.\.?\//.test(specifier) && !specifier.endsWith(".ts")) {
       return next(`${specifier}.ts`, context);
     }
     return next(specifier, context);
@@ -52,7 +52,7 @@ test("se migra el historial anterior sin sustituir sus contactos ni consentimien
   const manuallyCreated = { ...lead, id: "manual", email: "", name: "Conservado", consent: { status: "pending", channels: [] } };
   const old = { id: "old", leadId: "manual", gymId: lead.gymId, channel: "WhatsApp", lastMessage: "Historial anterior", unread: 2, updatedAt: at };
   const migrated = migrate({ ...base, version: 2, leads: [...base.leads, manuallyCreated], conversations: [old] });
-  assert.equal(migrated.version, 3);
+  assert.equal(migrated.version, 4);
   assert.deepEqual(migrated.leads.find(item => item.id === "manual"), manuallyCreated);
   assert.equal(migrated.conversations.find(thread => thread.id === "old").messages[0].text, "Historial anterior");
   assert.equal(createDemoData().conversations.length, 30);

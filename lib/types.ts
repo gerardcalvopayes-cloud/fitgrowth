@@ -1,4 +1,6 @@
 import type { MessagingData, Thread } from "./messaging-types";
+import type { Automation, AutomationRuntime } from "./automations/model";
+export type { Automation } from "./automations/model";
 
 export type GymStatus = "activo" | "pausado" | "archivado";
 export type LeadStage = "nuevo" | "contactado" | "reserva" | "prueba" | "socio" | "perdido";
@@ -48,7 +50,6 @@ export interface CrmTask {
 }
 export interface SavedView { id: string; name: string; filters: Record<string, string>; createdAt: string; }
 export type Conversation = Thread;
-export interface Automation { id: string; gymId: string | "all"; name: string; trigger: string; status: "activa" | "borrador"; runs: number; }
 export interface Campaign { id: string; gymId: string; name: string; channel: string; spent: number; leads: number; status: "activa" | "pausada"; }
 export interface AppData {
   version: number; organization: Organization; users: User[]; gyms: Gym[]; leads: Lead[]; bookings: Booking[];
@@ -56,4 +57,5 @@ export interface AppData {
   pipelineTemplates: PipelineTemplate[]; savedViews: SavedView[]; conversations: Conversation[];
   automations: Automation[]; campaigns: Campaign[];
   messaging: MessagingData;
+  automationRuntime: AutomationRuntime;
 }

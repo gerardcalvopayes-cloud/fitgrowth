@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { appStorage } from "@/lib/storage";
 import { createDemoData } from "@/lib/mock-data";
 import { reconcileFollowUps } from "@/lib/messaging";
+import { routeAppChanges } from "@/lib/automations/events";
 import type { AppData, Gym } from "@/lib/types";
 
 type ContextValue = {
@@ -27,7 +28,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const resetDemo = useCallback(() => { setData(appStorage.reset()); setSelectedGymId("all"); toast.success("Datos de demostración restablecidos"); }, [setSelectedGymId]);
   const updateData = useCallback((updater: (current: AppData) => AppData) => {
     const at = new Date().toISOString();
-    setData(current => reconcileFollowUps(updater(current), at));
+    setData(current => {
+      const next = updater(current);
+      return next === current ? current : reconcileFollowUps(routeAppChanges(current, next, at), at);
+    });
   }, []);
   const value = useMemo(() => ({ data, hydrated, selectedGymId, selectedGym: data.gyms.find(g => g.id === selectedGymId), setSelectedGymId, addGym, updateGym, archiveGym, resetDemo, updateData }), [data, hydrated, selectedGymId, setSelectedGymId, addGym, updateGym, archiveGym, resetDemo, updateData]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

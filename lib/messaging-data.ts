@@ -1,6 +1,7 @@
 import { categories, channels, intentions } from "./messaging-types";
 import type { AssistantConfig, Channel, ChannelConfig, Message, MessagingData, MessageTemplate, ReplyRule, SequenceConfig, Thread, ThreadMode, ThreadState } from "./messaging-types";
 import type { AppData, Gym } from "./types";
+import type { Automation, AutomationRuntime, LegacyAutomation } from "./automations/model";
 
 const bodies = [
   "Hola {{nombre_cliente}}, gracias por escribir a {{nombre_gimnasio}}. ¿En qué podemos ayudarte?",
@@ -70,7 +71,9 @@ export function defaultSequence(gymId: string): SequenceConfig {
 }
 
 type OldThread = Pick<Thread, "id" | "gymId" | "leadId" | "channel" | "lastMessage" | "unread" | "updatedAt"> & Partial<Thread>;
-type BaseData = Omit<AppData, "conversations" | "messaging"> & { conversations: OldThread[]; messaging?: MessagingData };
+type BaseData = Omit<AppData, "conversations" | "messaging" | "automations" | "automationRuntime"> & {
+  conversations: OldThread[]; messaging?: MessagingData; automations: (Automation | LegacyAutomation)[]; automationRuntime?: AutomationRuntime;
+};
 const samples = [
   "Hola, ¿puedo reservar una clase de prueba?", "¿Qué precio tiene la cuota mensual?", "Gracias, allí estaré.",
   "Necesito hablar con un comercial.", "¿Qué horario tenéis los sábados?", "Me gustaría apuntarme.",
@@ -91,8 +94,9 @@ function seedThread(old: OldThread, index: number, assigneeId: string): Thread {
     pinned: index % 10 === 3, assigneeId: index % 4 === 0 ? "" : assigneeId };
 }
 
-export function upgradeMessaging(data: BaseData, freshDemo = false): AppData {
-  if (data.version >= 3 && data.messaging) return data as AppData;
+type MessagingUpgrade = Omit<BaseData, "conversations" | "messaging"> & { conversations: Thread[]; messaging: MessagingData };
+export function upgradeMessaging(data: BaseData, freshDemo = false): MessagingUpgrade {
+  if (data.version >= 3 && data.messaging) return data as MessagingUpgrade;
   const leads = new Map(data.leads.map(lead => [lead.id, lead]));
   const gymIds = new Set(data.gyms.map(gym => gym.id));
   const seen = new Set<string>();

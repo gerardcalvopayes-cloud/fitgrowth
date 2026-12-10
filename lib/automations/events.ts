@@ -1,0 +1,56 @@
+import type { AppData } from "../types";
+import { ingestEvent } from "./engine";
+import type { AutomationEvent, EventKind } from "./model";
+
+export function detectAutomationEvents(previous: AppData, next: AppData, at: string): AutomationEvent[] {
+  const changes: AutomationEvent[] = [];
+  const oldLeads = new Map(previous.leads.map(item => [item.id, item]));
+  const create = (kind: EventKind, id: string, leadId: string, gymId: string, extra?: Partial<AutomationEvent>) =>
+    changes.push({ kind, id: `${kind}:${id}`, leadId, gymId, at, ...extra });
+  for (const lead of next.leads) {
+    const old = oldLeads.get(lead.id);
+    if (!old) {
+      if (!lead.tags.includes("Simulación")) create("contact_created", lead.id, lead.id, lead.gymId);
+      continue;
+    }
+    if (old.stageId !== lead.stageId) create("stage_changed", `${lead.id}:${lead.stageId}:${at}`, lead.id, lead.gymId);
+    if (old.stage !== "socio" && lead.stage === "socio" && lead.convertedAt) create("signup_confirmed", `${lead.id}:${lead.convertedAt}`, lead.id, lead.gymId, { verified: true });
+    if (old.stage !== "perdido" && lead.stage === "perdido") create("contact_lost", `${lead.id}:${at}`, lead.id, lead.gymId);
+    if (old.consent.status !== lead.consent.status || old.consent.channels.join() !== lead.consent.channels.join()) {
+      const kind = lead.consent.status === "withdrawn" ? "consent_withdrawn" : "consent_updated";
+      create(kind, `${lead.id}:${at}`, lead.id, lead.gymId);
+      if (kind === "consent_withdrawn") create("consent_updated", `${lead.id}:${at}`, lead.id, lead.gymId);
+    }
+  }
+  const threads = new Map(previous.conversations.map(item => [item.id, item]));
+  for (const thread of next.conversations) {
+    const old = threads.get(thread.id);
+    const lead = next.leads.find(item => item.id === thread.leadId && item.gymId === thread.gymId);
+    if (!lead || (!old && lead.tags.includes("Simulación"))) continue;
+    const seen = new Set(old?.messages.map(item => item.id));
+    for (const message of thread.messages) if (message.direction === "in" && !seen.has(message.id)) {
+      create("message_received", message.id, lead.id, lead.gymId, { id: `message:${message.id}`, at: message.sentAt, reply: true });
+    }
+    if (old && (old.mode !== "manual" || old.state !== "human") && thread.mode === "manual" &&
+        (thread.state === "human" || old.mode !== "manual")) create("human_requested", `${thread.id}:${at}`, lead.id, lead.gymId);
+  }
+  const oldTasks = new Map(previous.tasks.map(item => [item.id, item]));
+  for (const task of next.tasks) if (task.status === "completed" && oldTasks.get(task.id)?.status !== "completed") {
+    create("task_completed", `${task.id}:${task.completedAt ?? at}`, task.leadId, task.gymId);
+  }
+  const oldBookings = new Map(previous.bookings.map(item => [item.id, item]));
+  for (const booking of next.bookings) {
+    const old = oldBookings.get(booking.id);
+    const scope = { bookingId: booking.id };
+    if (booking.status === "confirmada" && old?.status !== "confirmada") create("booking_created", `${booking.id}:${at}`, booking.leadId, booking.gymId, scope);
+    if (booking.status === "cancelada" && old?.status !== "cancelada") create("booking_cancelled", `${booking.id}:${at}`, booking.leadId, booking.gymId, scope);
+    if (booking.attended && !old?.attended) create("booking_attended", `${booking.id}:${at}`, booking.leadId, booking.gymId, scope);
+  }
+  const order: Partial<Record<EventKind, number>> = { consent_withdrawn: 0, human_requested: 1, signup_confirmed: 2, message_received: 4 };
+  return changes.sort((a, b) => (order[a.kind] ?? 3) - (order[b.kind] ?? 3));
+}
+
+export function routeAppChanges(previous: AppData, next: AppData, at: string) {
+  // One dispatch pass per user transaction. Workflow effects cannot recursively trigger themselves.
+  return detectAutomationEvents(previous, next, at).reduce((state, event) => ingestEvent(state, event), next);
+}
