@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #f5f7fb; --surface: #ffffff; --surface-strong: #eef2f8; --foreground: #111827;
+  --muted-foreground: #64748b; --border: #dfe5ee; --brand: #176bff; --brand-hover: #0758df;
+  --brand-soft: rgba(23,107,255,.15); --sidebar: #0c1424; --sidebar-foreground: #eef4ff;
+}
+.dark {
+  --background: #080d17; --surface: #101827; --surface-strong: #192234; --foreground: #f3f6fb;
+  --muted-foreground: #94a3b8; --border: #263248; --brand: #3b82f6; --brand-hover: #60a5fa;
+  --brand-soft: rgba(59,130,246,.18); --sidebar: #070b13; --sidebar-foreground: #f4f7fb;
+}
+*, *::before, *::after { box-sizing: border-box; border-color: var(--border); }
+html { background: var(--background); overflow-x: hidden; }
+body { margin: 0; overflow-x: hidden; background: var(--background); color: var(--foreground); font-family: Inter, ui-sans-serif, "Segoe UI", sans-serif; font-feature-settings: "tnum" 1, "cv02" 1; }
+::selection { background: var(--brand); color: white; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted-foreground) 38%, transparent); border: 3px solid transparent; border-radius: 999px; background-clip: padding-box; }
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+:where(a, button, input, select, textarea):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+@media (pointer: coarse) { button, input, select, a[class*="inline-flex"] { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.page-enter { animation: rise .35s cubic-bezier(.16,1,.3,1) both; }
+.data-panel { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.skeleton { background: linear-gradient(90deg, var(--surface-strong), color-mix(in srgb,var(--surface-strong) 55%,var(--surface)), var(--surface-strong)); background-size: 220% 100%; animation: shimmer 1.5s infinite; }
+@keyframes shimmer { to { background-position: -220% 0; } }

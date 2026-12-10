@@ -1,0 +1,7 @@
+"use client";
+import { Play, Workflow } from "lucide-react";
+import { useApp } from "@/components/providers/app-provider";
+import { DemoHeader } from "@/components/shared/demo-header";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+export default function AutomationsPage(){const{data}=useApp();return <div className="page-enter space-y-5"><DemoHeader title="Automatizaciones" description="Flujos de demostración preparados para conectar disparadores y acciones reales en una fase posterior."/><div className="grid gap-4 lg:grid-cols-3">{data.automations.map(a=><article key={a.id} className="data-panel p-5"><div className="flex items-start"><span className="grid size-10 place-items-center rounded-xl bg-[var(--brand-soft)]"><Workflow className="size-5 text-[var(--brand)]"/></span><Badge tone={a.status==="activa"?"success":"neutral"} className="ml-auto">{a.status}</Badge></div><h3 className="mt-5 font-bold">{a.name}</h3><p className="mt-2 text-sm text-[var(--muted-foreground)]">Se inicia cuando: {a.trigger.toLowerCase()}.</p><div className="mt-5 flex items-center justify-between border-t pt-4 text-xs"><span className="text-[var(--muted-foreground)]">{a.runs} ejecuciones simuladas</span><button onClick={()=>toast.info("Ejecución simulada",{description:"No se enviará ningún mensaje real."})} className="inline-flex items-center gap-1 font-semibold text-[var(--brand)]"><Play className="size-3"/>Probar</button></div></article>)}</div></div>}

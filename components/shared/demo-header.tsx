@@ -1,0 +1,2 @@
+import { Badge } from "@/components/ui/badge";
+export function DemoHeader({ title, description, children }: { title: string; description: string; children?: React.ReactNode }) { return <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><div className="flex items-center gap-2"><h2 className="text-2xl font-bold tracking-[-.03em]">{title}</h2><Badge tone="info">Demostración</Badge></div><p className="mt-1 max-w-2xl text-sm text-[var(--muted-foreground)]">{description}</p></div>{children}</div>; }
