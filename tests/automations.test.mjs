@@ -182,7 +182,7 @@ test("una versión anterior migra sus flujos y la espera sobrevive a serializar 
   assert.equal(byExecution(advanceClock(restored, id, later), id).status, "completed");
   const old = migrate({ ...data, version: 3, automationRuntime: undefined,
     automations: [{ id: "old_flow", gymId: "all", name: "Legado", status: "activa", trigger: "Anterior", runs: 18 }] });
-  assert.equal(old.version, 4);
+  assert.equal(old.version, 5);
   assert.equal(old.automations.find(item => item.id === "old_flow").legacyRuns, 18);
   assert.equal(old.automations.find(item => item.id === "old_flow").status, "draft");
   assert.deepEqual(old.leads, data.leads);

@@ -7,6 +7,8 @@ export const triggers = {
   signup_confirmed: "Alta comercial confirmada", contact_lost: "Contacto perdido", task_completed: "Tarea completada",
   task_overdue: "Tarea vencida", consent_updated: "Consentimiento actualizado", scheduled: "Fecha programada", manual: "Ejecución manual",
   human_requested: "Solicitud de atención humana", consent_withdrawn: "Retirada de consentimiento",
+  booking_requested: "Solicitud de reserva recibida", booking_modified: "Reserva modificada",
+  session_soon: "Próxima sesión", seat_released: "Plaza disponible", session_full: "Sesión completa", waitlist_updated: "Lista de espera actualizada",
 } as const;
 export type EventKind = keyof typeof triggers;
 export const categories = ["Captación", "Seguimiento", "Reservas", "Conversión", "Atención"] as const;
@@ -39,7 +41,7 @@ export interface LegacyAutomation {
 }
 export interface AutomationEvent {
   id: string; kind: EventKind; gymId: string; leadId: string; at: string; bookingId?: string;
-  verified?: boolean; detail?: string; reply?: boolean;
+  verified?: boolean; detail?: string; reply?: boolean; sessionId?: string;
 }
 export interface AutomationContext {
   gymId: string; leadId: string; answered?: boolean; bookingId?: string; eventIds: string[];

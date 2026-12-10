@@ -1,5 +1,6 @@
 import type { MessagingData, Thread } from "./messaging-types";
 import type { Automation, AutomationRuntime } from "./automations/model";
+import type { Attendance, BookingHistory, BookingParticipant, BookingStatus, BookingType, CalendarState } from "./calendar/model";
 export type { Automation } from "./automations/model";
 
 export type GymStatus = "activo" | "pausado" | "archivado";
@@ -40,7 +41,12 @@ export interface PipelineStage {
   isDefault: boolean;
 }
 export interface PipelineTemplate { id: string; name: string; stages: Array<Omit<PipelineStage, "gymId">>; createdAt: string; }
-export interface Booking { id: string; gymId: string; leadId: string; service: string; startAt: string; attended: boolean; status: "confirmada" | "pendiente" | "cancelada"; }
+export interface Booking {
+  id: string; gymId: string; leadId: string; service: string; startAt: string; attended: boolean; status: BookingStatus;
+  sessionId?: string; serviceId?: string; trainerId?: string; resourceId?: string; duration?: number; type?: BookingType;
+  source?: string; campaign?: string; createdAt?: string; assigneeId?: string; notes?: string; history?: BookingHistory[];
+  attendance?: Attendance; holdUntil?: string; participant?: BookingParticipant; acceptanceAt?: string;
+}
 export type ActivityType = "created" | "stage_changed" | "note_added" | "task_completed" | "llamada" | "mensaje" | "reserva" | "alta" | "consent_changed";
 export interface Activity { id: string; gymId: string; leadId?: string; type: ActivityType; text: string; createdAt: string; metadata?: Record<string, string>; }
 export interface ContactNote { id: string; gymId: string; leadId: string; text: string; createdAt: string; updatedAt: string; authorId: string; }
@@ -58,4 +64,5 @@ export interface AppData {
   automations: Automation[]; campaigns: Campaign[];
   messaging: MessagingData;
   automationRuntime: AutomationRuntime;
+  calendar: CalendarState;
 }

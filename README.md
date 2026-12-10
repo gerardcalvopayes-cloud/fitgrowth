@@ -20,6 +20,14 @@ npm test
 npm run build
 ```
 
+## Calendario y reservas de demostración
+
+En **Calendario** puedes gestionar sesiones y series, servicios, entrenadores y salas. Desde la ficha del contacto o una conversación puedes abrir **Reservar clase**. Los portales de ejemplo están en `/reservar/urban-training`, `/reservar/balance-studio` y `/reservar/power-club`.
+
+El motor valida horarios del gimnasio, disponibilidades, bloqueos, solapamientos, aforo y plazas de prueba al seleccionar y confirmar. Una reserva pendiente conserva la plaza durante el plazo configurado. Una oferta de lista de espera la retiene durante un máximo de dos horas y requiere aceptación. Consulta y registro de envíos usan datos ficticios.
+
+Las modificaciones se conservan en este navegador. Los recordatorios avanzan mediante un reloj virtual. El proveedor de calendario es simulado y el contrato de reservas deja la validación transaccional para un futuro repositorio compartido. Usa exclusivamente datos ficticios en el portal.
+
 ## Conversaciones de demostración
 
 En **Conversaciones → Simulador de captación**, elige un escenario e inicia una sesión con un contacto ficticio. Para demostrar la secuencia comercial, selecciona **No responde al primer mensaje**, conserva el consentimiento ficticio y avanza el reloj desde la **Vista de agencia**.

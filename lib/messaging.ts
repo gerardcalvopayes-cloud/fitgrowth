@@ -4,6 +4,8 @@ import { MockMessagingProvider } from "./messaging-provider";
 import { intentions, threadModes, threadStates } from "./messaging-types";
 import type { Channel, FollowUp, Intention, Message, MessageKind, MessageTemplate, Purpose, ReplyRule, Thread, ThreadMode } from "./messaging-types";
 import type { Activity, AppData, Gym, Lead, LeadSource } from "./types";
+import { availableSessions } from "./calendar/availability";
+import { localDay, localTime, periodLabel, weekday as calendarWeekday } from "./calendar/time";
 
 const provider = new MockMessagingProvider();
 export const madrid = "Europe/Madrid";
@@ -223,6 +225,8 @@ function ruleFor(rules: ReplyRule[], text: string, thread: Thread, lead: Lead) {
   return eligible.filter(rule => rule.intent !== "unknown" && rule.keywords.some(keyword => matchesPhrase(text, keyword)))
     .sort((a, b) => b.priority - a.priority)[0] ?? eligible.find(rule => rule.intent === "unknown");
 }
+const reservationDays = ["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
+const reservationTime = /\b([01]?\d|2[0-3])(?::([0-5]\d))?\s*(?:h\b|$)/;
 
 function pricing(gym: Gym, text: string) {
   if (!gym.rates.length) return "";
@@ -275,7 +279,35 @@ function information(data: AppData, gym: Gym, thread: Thread, intent: Intention,
       return gym.services.length ? `En ${gym.name} ofrecemos ${gym.services.join(", ")}.` : "";
     }
     case "location": return gym.address ? `${gym.name} está en ${gym.address}.` : "";
-    case "trial": return [assistant.trialTerms, "He anotado tu interés. El equipo puede confirmar las opciones para una clase de prueba."].filter(Boolean).join(" ");
+    case "trial": {
+      const settings = data.calendar.settings.find(s => s.gymId === gym.id);
+      const contact = data.leads.find(l => l.id === thread.leadId && l.gymId === gym.id);
+      const offered = data.calendar.services.filter(s => s.gymId === gym.id && s.active && s.trial && s.assistant);
+      const named = offered.filter(s => matchesPhrase(text, s.name));
+      const options = named.length ? named : offered;
+      const requested = reservationDays.findIndex(day => matchesPhrase(text, day));
+      const requestedTime = reservationTime.exec(text.trim());
+      const hour = requestedTime ? requestedTime[1].padStart(2,"0") + ":" + (requestedTime[2] ?? "00") : "";
+      let matchedTime = false;
+      const lines = options.flatMap(service => {
+        const type = service.freeTrial ? "prueba_gratis" : "prueba_pago";
+        const slots = availableSessions(data, { gymId: gym.id, serviceId: service.id, type, at, leadId: contact?.id });
+        const chosen = slots.filter(s => (requested === -1 || calendarWeekday(localDay(s.startAt, settings?.timeZone)) === requested) &&
+          (!hour || localTime(s.startAt,settings?.timeZone) === hour)).slice(0,2);
+        if (hour && chosen.length) matchedTime = true;
+        const alternatives = chosen.length ? chosen : slots.slice(0,2);
+        if (!alternatives.length) return [];
+        const cost = service.freeTrial ? "prueba gratuita" : new Intl.NumberFormat("es", { style:"currency",currency:settings?.currency ?? "EUR" }).format(service.trialPrice);
+        return [service.name + " (" + cost + "): " + alternatives.map(s => {
+          const date = localDay(s.startAt,settings?.timeZone);
+          const trainer = data.calendar.trainers.find(t => t.id === s.trainerId);
+          return reservationDays[calendarWeekday(date)] + " " + periodLabel(date) + " a las " + localTime(s.startAt,settings?.timeZone) + (trainer ? " con " + trainer.firstName : "");
+        }).join(" o ") + ". " + service.terms];
+      });
+      return lines.length ? lines.join("\n") + (matchedTime ? "\nHe anotado tu preferencia. El equipo revisará los datos y las condiciones antes de confirmar." :
+        "\n¿Qué horario prefieres? El equipo revisará los datos y las condiciones antes de confirmar.") :
+        "No encuentro plazas de prueba compatibles. El equipo puede revisar la lista de espera, otros servicios o nuevas fechas.";
+    }
     case "signup": return "He anotado tu solicitud de alta. El equipo comercial te ayudará con los siguientes pasos.";
     case "uninterested": return "Gracias por avisarnos.";
     case "cancel": return assistant.cancellation;
@@ -298,7 +330,14 @@ function autoReply(data: AppData, id: string, received: Message) {
   const { gym, lead, thread } = ctx;
   const at = received.sentAt;
   const assistant = assistantFor(data, gym);
-  const rule = ruleFor(assistant.rules, received.text, thread, lead);
+  const matched = ruleFor(assistant.rules, received.text, thread, lead);
+  const previous = thread.messages.slice(0,-1).findLast(message => message.direction === "out");
+  const bookingChoice = previous?.sender === "assistant" && previous.text.includes("¿Qué horario prefieres?") &&
+    (reservationTime.test(received.text.trim()) || reservationDays.some(day => matchesPhrase(received.text,day)));
+  const rule = (!matched || matched.intent === "unknown") && bookingChoice
+    ? assistant.rules.find(r => r.intent === "trial" && r.enabled && (r.condition === "any" ||
+      (r.condition === "granted" && lead.consent.status === "granted") || (r.condition === "new" && thread.state === "new"))) ?? matched
+    : matched;
   const faq = assistant.faqs.find(item => matchesPhrase(received.text, item.question));
   if (assistant.restricted.split(/[,\n]/).some(item => matchesPhrase(received.text, item))) return handoff(data, id, "Tema marcado como restringido para el asistente.", at);
   const requestForAgent = assistant.rules.find(item => item.intent === "human" && item.enabled && item.keywords.some(word => matchesPhrase(received.text, word)));

@@ -1,6 +1,8 @@
 import { defaultStagesForGym, scoreContact } from "./crm";
 import { upgradeMessaging } from "./messaging-data";
 import { withAutomations } from "./automations/library";
+import { withCalendar } from "./calendar/seed";
+import { emptyCalendar } from "./calendar/model";
 import type { Activity, AppData, Booking, ContactNote, CrmTask, Gym, Lead, LeadSource } from "./types";
 
 const now = new Date();
@@ -40,11 +42,12 @@ const notes: ContactNote[] = leads.filter((_, i) => i % 4 === 0).map((lead, i) =
 const tasks: CrmTask[] = leads.filter((_, i) => i % 2 === 0).map((lead, i) => ({ id: `task_${i}`, gymId: lead.gymId, leadId: lead.id, title: ["Realizar llamada", "Enviar información", "Confirmar clase", "Revisar propuesta"][i % 4], description: "Seguimiento comercial de demostración", assigneeId: i % 3 === 0 ? "user_carlos" : "user_demo", type: (["call", "send_info", "confirm_booking", "review_proposal"] as const)[i % 4], dueAt: i % 5 === 0 ? isoDaysAgo(2) : isoDaysAhead(i % 8), priority: priorities[i % priorities.length], status: i % 6 === 0 ? "completed" : "pending", completedAt: i % 6 === 0 ? isoDaysAgo(1) : undefined, createdAt: isoDaysAgo(10 + i % 20) }));
 
 export function createDemoData(): AppData {
-  return withAutomations(upgradeMessaging({
+  return withCalendar(withAutomations(upgradeMessaging({
+    calendar: emptyCalendar,
     version: 2, organization: { id: "org_fitgrowth", name: "Agencia FitGrowth" }, users: [{ id: "user_demo", organizationId: "org_fitgrowth", name: "Ana García", email: "ana@fitgrowth.demo", role: "admin" }, { id: "user_carlos", organizationId: "org_fitgrowth", name: "Carlos Pérez", email: "carlos@fitgrowth.demo", role: "agente" }], gyms: DEMO_GYMS, leads, bookings, activities, notes, tasks,
     pipelineStages: DEMO_GYMS.flatMap(gym => defaultStagesForGym(gym.id)), pipelineTemplates: [], savedViews: [],
     conversations: leads.filter((_, i) => i % 4 === 0).map((lead, i) => ({ id: `conv_${i}`, gymId: lead.gymId, leadId: lead.id, channel: (["WhatsApp", "Instagram", "Web"] as const)[i % 3], unread: i % 4, lastMessage: ["¿Puedo probar una clase esta semana?", "Me interesa el plan mensual", "Gracias, allí estaré"][i % 3], updatedAt: isoDaysAgo(i % 5, 10 + i % 7) })),
     automations: [{ id: "auto_1", gymId: "all", name: "Bienvenida a nuevos contactos", trigger: "Contacto creado", status: "activa", runs: 184 }, { id: "auto_2", gymId: "all", name: "Recordatorio de clase de prueba", trigger: "24 h antes de la reserva", status: "activa", runs: 96 }, { id: "auto_3", gymId: "gym_balance", name: "Reactivación sin respuesta", trigger: "3 días sin respuesta", status: "borrador", runs: 0 }],
     campaigns: DEMO_GYMS.map((gym, i) => ({ id: `camp_${i}`, gymId: gym.id, name: campaigns[i], channel: "Meta Ads · Simulado", spent: gym.adBudget * 0.72, leads: leads.filter(l => l.gymId === gym.id && l.source === "Meta Ads").length, status: i === 2 ? "pausada" : "activa" })),
-  }, true), true);
+  }, true), true), true);
 }

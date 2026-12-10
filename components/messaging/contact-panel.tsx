@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { ArrowLeft, ArrowUpRight, CalendarPlus, ListPlus, Timer } from "lucide-react";
+import { BookingDialog } from "@/components/calendar/reservation";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { advanceFollowUp, changeThread, endFollowUp, madrid, messageDay, messageTime, recordCommunication, startFollowUp, threadContext } from "@/lib/messaging";
+import { advanceFollowUp, changeThread, endFollowUp, messageDay, messageTime, recordCommunication, startFollowUp, threadContext } from "@/lib/messaging";
 import { moveContact, uid } from "@/lib/crm";
 import type { AppData, ContactPriority, Lead } from "@/lib/types";
 import type { UpdateData } from "./chat";
@@ -14,21 +15,11 @@ function Info({ label, value }: { label: string; value?: string }) {
   return <div className="min-w-0"><dt className={`text-[11px] ${quiet}`}>{label}</dt><dd className="break-words text-xs font-medium">{value || "—"}</dd></div>;
 }
 
-function madridLocalToIso(value: string) {
-  const parsed = Date.parse(`${value}Z`);
-  if (!Number.isFinite(parsed)) return;
-  const format = new Intl.DateTimeFormat("sv-SE", { timeZone: madrid, dateStyle: "short", timeStyle: "short" });
-  const expected = value.replace("T", " ");
-  return [1, 2].map(offset => new Date(parsed - offset * 3_600_000))
-    .find(date => format.format(date) === expected)?.toISOString();
-}
-
 export function ContactPanel({ data, id, update, back, onTask, onCrm }: {
   data: AppData; id: string; update: UpdateData; back?: () => void; onTask?: (lead: Lead) => void; onCrm?: (lead: Lead) => void;
 }) {
   const [note, setNote] = useState("");
   const [tag, setTag] = useState("");
-  const [atLocal, setAtLocal] = useState("");
   const [bookingOpen, setBookingOpen] = useState(false);
   const [confirmStage, setConfirmStage] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -51,18 +42,6 @@ export function ContactPanel({ data, id, update, back, onTask, onCrm }: {
   function selectStage(stageId: string) {
     if (stages.find(stage => stage.id === stageId)?.semantic === "won") setConfirmStage(stageId);
     else update(current => moveContact(current, lead.id, stageId, lead.order, at));
-  }
-
-  function reserve() {
-    const startAt = madridLocalToIso(atLocal);
-    if (!startAt || startAt <= at) { setFeedback("Elige una fecha y hora futuras válidas de Madrid."); return; }
-    const booking = { id: uid("booking"), gymId: gym.id, leadId: lead.id, service: lead.serviceInterest || "Clase de prueba", startAt, attended: false, status: "pendiente" as const };
-    update(current => {
-      if (current.bookings.some(item => item.gymId === gym.id && item.leadId === lead.id && item.startAt === startAt && item.status !== "cancelada")) return current;
-      return recordCommunication({ ...current, bookings: [booking, ...current.bookings] }, thread, "Reserva preparada", `${booking.service} · ${messageDay(startAt)} ${messageTime(startAt)}`, at, "reserva");
-    });
-    setBookingOpen(false);
-    setFeedback("Reserva pendiente registrada en el calendario.");
   }
 
   return <aside aria-label="Información comercial" className="min-h-0 overflow-y-auto bg-[var(--surface)] p-3 sm:p-4">
@@ -107,7 +86,7 @@ export function ContactPanel({ data, id, update, back, onTask, onCrm }: {
         <Info label="Próxima reserva" value={nextBooking && `${messageDay(nextBooking.startAt)} · ${messageTime(nextBooking.startAt)} · ${nextBooking.status}`} /></dl>
       <div className="flex flex-wrap gap-2">
         {onTask && <Button size="sm" variant="outline" onClick={() => onTask(lead)}><ListPlus className="size-3.5" />Crear tarea</Button>}
-        <Button size="sm" variant="outline" onClick={() => { setFeedback(""); setBookingOpen(true); }}><CalendarPlus className="size-3.5" />Preparar reserva</Button>
+        <Button size="sm" variant="outline" onClick={() => { setFeedback(""); setBookingOpen(true); }}><CalendarPlus className="size-3.5" />Reservar clase</Button>
       </div>
     </Section>
     <Section title="Consentimientos">
@@ -143,14 +122,7 @@ export function ContactPanel({ data, id, update, back, onTask, onCrm }: {
       <p className={`text-xs ${quiet}`}>El reloj avanza solo con estos controles.</p>
     </Section>
     {feedback && !bookingOpen && <p role="status" className="rounded-lg bg-[var(--surface-strong)] p-2 text-xs">{feedback}</p>}
-    <Dialog open={bookingOpen} onOpenChange={setBookingOpen}><DialogContent className="max-w-sm">
-      <DialogTitle>Preparar clase de prueba</DialogTitle><DialogDescription>Se anotará como pendiente para revisión del gimnasio. Hora de Madrid.</DialogDescription>
-      <form className="mt-4 grid gap-3" onSubmit={event => { event.preventDefault(); reserve(); }}>
-        <Field label="Fecha y hora"><input className={control} type="datetime-local" value={atLocal} onChange={event => setAtLocal(event.target.value)} required /></Field>
-        {feedback && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{feedback}</p>}
-        <Button type="submit">Guardar reserva pendiente</Button>
-      </form>
-    </DialogContent></Dialog>
+    {bookingOpen && <BookingDialog data={data} update={update} gymId={gym.id} leadId={lead.id} source="Conversación" onClose={() => setBookingOpen(false)} />}
     <Dialog open={Boolean(confirmStage)} onOpenChange={open => { if (!open) setConfirmStage(""); }}><DialogContent className="max-w-sm">
       <DialogTitle>Confirmar conversión</DialogTitle><DialogDescription>Registra el alta comercial de {lead.name} como socio.</DialogDescription>
       <Button className="mt-4" onClick={() => {

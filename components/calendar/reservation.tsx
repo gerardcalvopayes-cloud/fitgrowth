@@ -1,0 +1,164 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowLeft, ArrowRight, CalendarCheck, Clock3, Users } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Field, control, quiet } from "@/components/messaging/shared";
+import { availableSessions, isTrial, occupancy } from "@/lib/calendar/availability";
+import { bookingTypes, type BookingType } from "@/lib/calendar/model";
+import { joinWaiting, reserve, type CalendarResult } from "@/lib/calendar/operations";
+import { localDay, localTime, nowISO, periodLabel } from "@/lib/calendar/time";
+import { createContact, uid } from "@/lib/crm";
+import type { AppData } from "@/lib/types";
+
+type Props = { data: AppData; update: (fn: (data: AppData) => AppData) => void; gymId: string; leadId?: string;
+  sessionId?: string; source: string; publicPortal?: boolean; onDone?: () => void };
+const steps = ["Servicio", "Tipo", "Fecha", "Horario", "Revisión"] as const;
+const publicSteps = ["Servicio", "Fecha", "Horario", "Revisión"] as const;
+const price = (amount: number, currency: string) => new Intl.NumberFormat("es", { style: "currency", currency }).format(amount);
+
+export function BookingDialog({ onClose, ...props }: Props & { onClose: () => void }) {
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}><DialogContent className="max-w-xl">
+    <DialogTitle>Reservar clase</DialogTitle><DialogDescription>Completa la reserva en el calendario de demostración.</DialogDescription>
+    <div className="mt-5"><BookingWizard {...props} onDone={onClose} /></div>
+  </DialogContent></Dialog>;
+}
+
+export function BookingWizard({ data, update, gymId, leadId: fixedLeadId, sessionId: initialSession, source, publicPortal, onDone }: Props) {
+  const config = data.calendar.settings.find(s => s.gymId === gymId);
+  const preset = data.calendar.sessions.find(s => s.id === initialSession && s.gymId === gymId);
+  const needed = publicPortal ? publicSteps : steps;
+  const [step, setStep] = useState(initialSession ? needed.length - 1 : 0);
+  const [serviceId, setServiceId] = useState(preset?.serviceId ?? "");
+  const [sessionId, setSessionId] = useState(initialSession ?? "");
+  const [leadId, setLeadId] = useState(fixedLeadId ?? "");
+  const [type, setType] = useState<BookingType>(() => {
+    const s = data.calendar.services.find(c => c.id === preset?.serviceId);
+    return s?.trial ? s.freeTrial ? "prueba_gratis" : "prueba_pago" : s?.mode === "individual" ? "personal" : "grupal";
+  });
+  const [day, setDay] = useState(preset ? localDay(preset.startAt, config?.timeZone) : "");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [notes, setNotes] = useState("");
+  const [terms, setTerms] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [wait, setWait] = useState(() => {
+    if (!preset || !config?.policy.waitlist) return false;
+    const service = data.calendar.services.find(s => s.id === preset.serviceId);
+    const seats = occupancy(data,preset,nowISO());
+    return Boolean(service?.waitlist && (!seats.available || (service.trial && preset.trialCapacity && !seats.availableTrial)));
+  });
+  const [result, setResult] = useState("");
+  const [error, setError] = useState("");
+  if (!config) return <p>Este gimnasio todavía no tiene calendario.</p>;
+  const phase = needed[step];
+  const services = data.calendar.services.filter(s => s.gymId === gymId && s.active && (!publicPortal || s.public));
+  const service = services.find(s => s.id === serviceId);
+  const session = data.calendar.sessions.find(s => s.id === sessionId && s.gymId === gymId);
+  const at = nowISO();
+  const bookingTypesForService = Object.entries(bookingTypes).filter(([id]) => id === "prueba_gratis" ? service?.trial && service.freeTrial :
+    id === "prueba_pago" ? service?.trial && !service.freeTrial : id !== "personal" || service?.mode === "individual");
+  const slots = service ? availableSessions(data, { gymId, serviceId, at, day: day || undefined, type, leadId }) : [];
+  const slotDays = [...new Set(slots.map(s => localDay(s.startAt, config.timeZone)))];
+  const full = day && service?.waitlist && config.policy.waitlist ? data.calendar.sessions.filter(s => s.gymId === gymId && s.serviceId === serviceId &&
+    s.startAt > at && s.status === "programada" && localDay(s.startAt, config.timeZone) === day && !slots.includes(s) &&
+    (type.startsWith("prueba") ? s.trialCapacity > 0 && !occupancy(data, s, at).availableTrial : !occupancy(data, s, at).available)) : [];
+  const ready = phase === "Servicio" ? serviceId : phase === "Fecha" ? day : phase === "Horario" ? sessionId : true;
+
+  function submit() {
+    if (!session || !service || (publicPortal ? !name.trim() || !(email.trim() || phone.trim()) || !terms : !leadId)) {
+      setError("Completa los datos de contacto y la aceptación de condiciones."); return;
+    }
+    const selected = session, serviceName = service.name;
+    const id = uid("booking");
+    const apply = (current: AppData): CalendarResult => {
+      let next = current;
+      let contactId = leadId;
+      if (publicPortal) {
+        const normalizedPhone = phone.replace(/\D/g, "");
+        const existing = current.leads.find(l => l.gymId === gymId && !l.archivedAt &&
+          ((email.trim() && l.email.toLowerCase() === email.trim().toLowerCase()) || (normalizedPhone && l.phone.replace(/\D/g, "") === normalizedPhone)));
+        if (existing) contactId = existing.id;
+        else {
+          const [firstName, ...last] = name.trim().split(/\s+/);
+          next = createContact(current, { gymId, firstName, lastName: last.join(" "), name: name.trim(), email: email.trim(), phone: phone.trim(),
+            preferredLanguage: "es", source: "Web", campaign: "Portal de reservas", serviceInterest: serviceName, stageId: "stage_" + gymId + "_new", stage: "nuevo",
+            priority: "media", assigneeId: current.users[0]?.id ?? "", tags: ["Portal demo"], preferredSchedule: "", trainingGoal: "", estimatedValue: 0,
+            consent: consent ? { status: "granted", channels: [...(email.trim() ? ["email" as const] : []), ...(phone.trim() ? ["whatsapp" as const] : [])], obtainedAt: at, source: "Portal demo" } : { status: "not_granted", channels: [] } });
+          contactId = next.leads[0].id;
+        }
+      }
+      const outcome = wait ? joinWaiting(next, { id, gymId, serviceId, sessionId: selected.id, leadId: contactId, type, createdAt: at,
+        priority: 1, alternative: notes, state: "espera" }) : reserve(next, { id, gymId, sessionId: selected.id, leadId: contactId, type, source, at, notes, accepted: publicPortal && terms });
+      return outcome.error ? { data: current, error: outcome.error } : outcome;
+    };
+    const outcome = apply(data);
+    if (outcome.error) { setError(outcome.error); return; }
+    update(current => current === data ? outcome.data : apply(current).data);
+    const message = wait ? "Solicitud añadida a la lista de espera" : outcome.data.bookings.find(b => b.id === id)?.status === "pendiente" ? "Solicitud pendiente de confirmación" : "Reserva confirmada";
+    setResult(message);
+    if (onDone) { toast.success(message); onDone(); }
+  }
+
+  if (result) return <section className="grid gap-3 text-center py-6" role="status">
+    <CalendarCheck className="mx-auto size-9 text-emerald-500" /><h2 className="text-xl font-bold">{result}</h2>
+    <p className={quiet}>{service?.name} · {day && periodLabel(day)} {session && localTime(session.startAt, config.timeZone)}</p>
+    <Button variant="outline" onClick={() => { setResult(""); setStep(0); setSessionId(""); setTerms(false); }}>Hacer otra reserva</Button>
+  </section>;
+
+  return <form className="grid gap-4" onSubmit={event => {
+    event.preventDefault(); setError("");
+    if (phase === "Revisión") submit(); else if (ready) setStep(step + 1);
+  }}>
+    <ol className="flex flex-wrap gap-x-4 gap-y-1 text-xs">{needed.map((label, index) => <li key={label} aria-current={index === step ? "step" : undefined}
+      className={index === step ? "font-bold text-[var(--brand)]" : quiet}>{index + 1}. {label}</li>)}</ol>
+    {phase === "Servicio" && <div className="grid gap-2">
+      {services.map(item => <button key={item.id} type="button" aria-pressed={serviceId === item.id} onClick={() => {
+        setServiceId(item.id); setSessionId(""); setDay(""); setType(item.trial ? item.freeTrial ? "prueba_gratis" : "prueba_pago" : item.mode === "individual" ? "personal" : "grupal");
+      }} className="rounded-xl border p-3 text-left aria-pressed:border-[var(--brand)] aria-pressed:bg-[var(--brand-soft)]">
+        <strong className="block text-sm">{item.name}</strong><span className={`text-xs ${quiet}`}>{item.duration} min · {item.trial ? item.freeTrial ? "Prueba gratuita" : "Prueba " + price(item.trialPrice, config.currency) : price(item.price, config.currency)}</span>
+      </button>)}
+      {!services.length && <p className={quiet}>Aún no hay servicios disponibles.</p>}
+    </div>}
+    {phase === "Tipo" && <Field label="Tipo de reserva"><select className={control} value={type} onChange={event => { setType(event.target.value as BookingType); setSessionId(""); }}>
+      {bookingTypesForService.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></Field>}
+    {phase === "Fecha" && <><Field label="Fecha de la sesión"><input className={control} type="date" min={localDay(at, config.timeZone)} value={day} onChange={e => { setDay(e.target.value); setSessionId(""); }} /></Field>
+      {!day && <div className="flex flex-wrap gap-2">{slotDays.slice(0, 6).map(date => <Button key={date} type="button" size="sm" variant="outline" onClick={() => setDay(date)}>{periodLabel(date)}</Button>)}</div>}</>}
+    {phase === "Horario" && <div className="grid gap-2 sm:grid-cols-2">
+      {[...slots, ...full].map(slot => {
+        const waiting = !slots.includes(slot);
+        const trainer = data.calendar.trainers.find(t => t.id === slot.trainerId);
+        const places = occupancy(data, slot, at);
+        const available = isTrial(type) ? places.availableTrial : places.available;
+        return <button key={slot.id} type="button" aria-pressed={sessionId === slot.id} onClick={() => { setSessionId(slot.id); setWait(waiting); }}
+          className="rounded-xl border p-3 text-left aria-pressed:border-[var(--brand)] aria-pressed:bg-[var(--brand-soft)]">
+          <strong className="block text-sm">{localTime(slot.startAt, config.timeZone)} · {trainer ? trainer.firstName + " " + trainer.lastName : "Sin entrenador"}</strong>
+          <span className={`text-xs ${quiet}`}>{waiting ? "Lista de espera" : available === 1 ? "1 plaza libre" : available + " plazas libres"}</span>
+        </button>;
+      })}
+      {!slots.length && !full.length && <p className={`col-span-full ${quiet}`}>No hay horarios compatibles. Prueba otro día o servicio.</p>}
+    </div>}
+    {phase === "Revisión" && session && service && <>
+      <div className="grid gap-2 rounded-xl border p-3 text-sm"><strong>{service.name} · {bookingTypes[type]}</strong>
+        <span className="flex items-center gap-2"><Clock3 className="size-4" />{periodLabel(localDay(session.startAt, config.timeZone))} · {localTime(session.startAt, config.timeZone)} · {session.duration} min</span>
+        <span className="flex items-center gap-2"><Users className="size-4" />{data.calendar.resources.find(r => r.id === session.resourceId)?.name ?? "Sin sala"} · {type === "prueba_gratis" ? "Gratis" : price(type === "prueba_pago" ? service.trialPrice : service.price, config.currency)}</span>
+        <p className={quiet}>{service.terms} {service.cancellation}</p></div>
+      {!fixedLeadId && !publicPortal && <Field label="Contacto"><select className={control} value={leadId} onChange={e => setLeadId(e.target.value)} required><option value="">Seleccionar contacto</option>
+        {data.leads.filter(l => l.gymId === gymId && !l.archivedAt).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></Field>}
+      {publicPortal ? <><Field label="Nombre ficticio"><input className={control} value={name} onChange={e => setName(e.target.value)} required /></Field>
+        <div className="grid gap-3 sm:grid-cols-2"><Field label="Correo ficticio"><input className={control} type="email" value={email} onChange={e => setEmail(e.target.value)} /></Field>
+          <Field label="Teléfono ficticio"><input className={control} type="tel" value={phone} onChange={e => setPhone(e.target.value)} /></Field></div>
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" required checked={terms} onChange={e => setTerms(e.target.checked)} /> Acepto las condiciones de la reserva.</label>
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> Acepto comunicaciones comerciales de demostración (opcional).</label></> :
+        <Field label={wait ? "Horarios alternativos" : "Notas"}><input className={control} value={notes} onChange={e => setNotes(e.target.value)} /></Field>}
+    </>}
+    {error && <p role="alert" className="rounded-lg bg-red-500/10 p-2 text-sm text-red-700 dark:text-red-300">{error}</p>}
+    <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
+      {step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)}><ArrowLeft className="size-4" /> Atrás</Button>}
+      <Button className="ml-auto" type="submit" disabled={!ready}>{phase === "Revisión" ? wait ? "Solicitar plaza en espera" : "Confirmar solicitud" : "Continuar"} <ArrowRight className="size-4" /></Button>
+    </div>
+  </form>;
+}

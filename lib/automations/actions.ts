@@ -1,4 +1,7 @@
 import { moveContact, scoreContact, toggleTask, upsertTask } from "../crm";
+import { availableSessions } from "../calendar/availability";
+import { changeBooking, joinWaiting, reserve } from "../calendar/operations";
+import { reconcileReminders } from "../calendar/reminders";
 import { changeThread, communicationBlock, endFollowUp, messageTime, openThread, sendMessage, takeControl, templatesFor } from "../messaging";
 import type { AppData, ContactPriority, Lead } from "../types";
 import type { Purpose } from "../messaging-types";
@@ -66,10 +69,12 @@ export function evaluateCondition(data: AppData, run: AutomationExecution, node:
     case "has_booking": return (run.context.bookingId ? bookings.filter(item => item.id === run.context.bookingId) : bookings)
       .some(item => c.status === "any" ? item.status !== "cancelada" : item.status === c.status);
     case "available": {
-      const start = c.at ? new Date(c.at).toISOString() : booking?.startAt;
-      const service = c.service || booking?.service || lead.serviceInterest;
-      return Boolean(start && gym.capacity > 0 && gym.services.includes(service) &&
-        data.bookings.filter(item => item.gymId === gym.id && item.service === service && item.startAt === start && item.status !== "cancelada").length < gym.capacity);
+      const start = c.at ? Date.parse(c.at) : booking?.startAt ? Date.parse(booking.startAt) : undefined;
+      const service = data.calendar.services.find(s => s.gymId === gym.id && s.name === (c.service || booking?.service || lead.serviceInterest));
+      if (!service) return false;
+      const type = service.trial ? service.freeTrial ? "prueba_gratis" : "prueba_pago" : "grupal";
+      return availableSessions(data, { gymId: gym.id, serviceId: service.id, type, at: run.now })
+        .some(s => start === undefined || Date.parse(s.startAt) === start);
     }
     default: return false;
   }
@@ -137,7 +142,7 @@ function runMessage(data: AppData, run: AutomationExecution, node: AutomationNod
 }
 
 export function executeAction(data: AppData, run: AutomationExecution, node: AutomationNode): ActionResult {
-  const { gym, lead } = executionRefs(data, run);
+  const { gym, lead, booking } = executionRefs(data, run);
   if (!gym || !lead) return fail(data, "El contacto no se encuentra en el gimnasio.");
   if (communicationActions.has(node.kind)) return runMessage(data, run, node);
   const c = node.config;
@@ -216,14 +221,41 @@ export function executeAction(data: AppData, run: AutomationExecution, node: Aut
       const calculated = scoreContact(lead, threads.some(thread => thread.messages.some(message => message.direction === "in")), +new Date(at));
       return done(updateLead(data, lead, { score: calculated.score, scoreFactors: calculated.factors }, at), "Puntuación recalculada");
     }
-    case "booking": {
-      const service = c.service || lead.serviceInterest;
+    case "booking":
+    case "booking_waitlist": {
+      const service = data.calendar.services.find(s => s.gymId === gym.id && s.name === (c.service || booking?.service || lead.serviceInterest));
       const due = c.at ? Date.parse(c.at) : +new Date(at) + Number(c.dueHours) * HOUR;
-      if (!gym.services.includes(service) || !Number.isFinite(due) || due <= +new Date(at)) return fail(data, "La reserva requiere un servicio del gimnasio y una fecha futura.");
-      const startAt = new Date(due).toISOString();
+      if (!service || !Number.isFinite(due) || due <= +new Date(at)) return fail(data, "La reserva requiere un servicio del gimnasio y una fecha futura.");
       const id = `${run.id}:${node.id}:booking`;
-      if (data.bookings.some(item => item.id === id || (item.gymId === gym.id && item.leadId === lead.id && item.service === service && item.startAt === startAt && item.status !== "cancelada"))) return done(data, "La reserva ya estaba registrada");
-      return done(activity({ ...data, bookings: [{ id, gymId: gym.id, leadId: lead.id, service, startAt, attended: false, status: "pendiente" }, ...data.bookings] }, run, node, "Solicitud de reserva desde una automatización", "reserva"), "Reserva pendiente de revisión", "booking");
+      if (data.bookings.some(item => item.id === id) || data.calendar.waiting.some(item => item.id === id)) return done(data, "La solicitud ya estaba registrada");
+      const type = service.trial ? service.freeTrial ? "prueba_gratis" : "prueba_pago" : service.mode === "individual" ? "personal" : "grupal";
+      const slots = c.at || node.kind === "booking_waitlist" ? data.calendar.sessions.filter(s => s.gymId === gym.id && s.serviceId === service.id) :
+        availableSessions(data, { gymId: gym.id, serviceId: service.id, type, leadId: lead.id, at });
+      const session = slots.filter(s => c.at ? Date.parse(s.startAt) === due : Date.parse(s.startAt) >= due)
+        .sort((a,b) => a.startAt.localeCompare(b.startAt))[0];
+      if (!session) return fail(data, "No hay una sesión compatible para esa fecha.");
+      const result = node.kind === "booking_waitlist" ? joinWaiting(data, { id, gymId:gym.id, serviceId:service.id, sessionId:session.id, leadId:lead.id, type,
+        createdAt:at, state:"espera", priority:1, alternative:"Solicitud desde automatización" }) :
+        reserve(data, { id, gymId:gym.id, sessionId:session.id, leadId:lead.id, type, source:"Automatización", at, forcePending:true });
+      return result.error ? fail(data,result.error) : done(result.data,"Solicitud registrada","booking");
+    }
+    case "booking_confirm":
+    case "booking_cancel": {
+      if (!booking?.sessionId || !run.context.bookingId || run.event.bookingId !== booking.id) return fail(data, "Se requiere una reserva vinculada al evento.");
+      if (node.kind === "booking_confirm" && (!run.event.verified || booking.status !== "pendiente")) return fail(data, "La confirmación requiere autorización explícita y una reserva pendiente.");
+      const result = changeBooking(data,booking.id,gym.id,{status:node.kind === "booking_confirm" ? "confirmada" : "cancelada"},at);
+      return result.error ? fail(data,result.error) : done(result.data,"Estado de la reserva actualizado","booking");
+    }
+    case "booking_reminder": {
+      if (!booking?.sessionId || !run.context.bookingId || !["confirmada","reprogramada"].includes(booking.status)) return fail(data,"El recordatorio requiere una reserva confirmada.");
+      const id = run.id + ":" + node.id + ":reminder";
+      if (data.calendar.reminders.some(r => r.id === id)) return done(data,"El recordatorio ya estaba registrado");
+      const hours = Number(c.beforeBooking);
+      if (!Number.isFinite(hours) || hours <= 0 || !c.body?.trim() || (c.from && c.to && c.from >= c.to)) return fail(data,"Configura el texto, la antelación y un horario de envío válido.");
+      const next = reconcileReminders({ ...data, calendar: { ...data.calendar, reminders: [...data.calendar.reminders,
+        { id, bookingId:booking.id, dueAt:booking.startAt, state:"pendiente", workflow:true, rule: { id, serviceId:booking.serviceId ?? "",
+          trigger:"antes", hours, template:c.body, channel:c.channel === "email" ? "email" : "whatsapp", open:c.from || "08:00", close:c.to || "21:00", max:1, commercial:false, enabled:true } }] } });
+      return next.calendar.reminders.some(r => r.id === id) ? done(next,"Recordatorio simulado programado") : fail(data,"El horario permitido queda fuera del plazo de la reserva.");
     }
     case "loss": return done(updateLead(data, lead, { lostReason: c.reason }, at), "Motivo de pérdida registrado");
     case "withdraw": {

@@ -29,7 +29,7 @@ const wait = (id: string, title: string, fields: BlockField[]) => block(id, titl
 
 export const blockList: Block[] = [
   ...Object.entries(triggers).map(([id, title]) => block(`trigger:${id}`, title, "trigger",
-    ["form_received", "booking_missed", "no_response", "scheduled", "task_overdue"].includes(id)
+    ["form_received", "no_response", "scheduled", "task_overdue"].includes(id)
       ? "Se puede inyectar como evento de prueba en el laboratorio." : "Inicia una ejecución cuando el evento coincide con el gimnasio.", [
       ...(id === "stage_changed" ? [field("stage", "Etapa de destino", "stage")] : []),
       ...(id === "scheduled" ? [field("at", "Fecha prevista", "date", true)] : []),
@@ -56,6 +56,12 @@ export const blockList: Block[] = [
   ]),
   block("score", "Recalcular puntuación", "commercial", "Aplica las reglas de puntuación del CRM."),
   block("booking", "Solicitar reserva", "commercial", "Crea una solicitud pendiente de revisión.", [field("service", "Servicio", "service"), field("at", "Fecha de la prueba", "date"), field("dueHours", "Alternativa: dentro de (horas)", "number", true, "24")]),
+  block("booking_confirm", "Confirmar reserva autorizada", "commercial", "Confirma una reserva pendiente vinculada a un evento verificado."),
+  block("booking_cancel", "Cancelar reserva", "commercial", "Cancela la reserva vinculada al evento."),
+  block("booking_reminder", "Crear recordatorio", "commercial", "Programa un recordatorio simulado para una reserva confirmada.",
+    [field("body","Plantilla","textarea",true),field("beforeBooking","Horas antes de la sesión","number",true,"24"),
+      choice("channel","Canal",{whatsapp:"WhatsApp",email:"Correo"},"whatsapp"), ...windowFields]),
+  block("booking_waitlist", "Añadir a lista de espera", "commercial", "Añade una solicitud a una sesión compatible del gimnasio.", [field("service","Servicio","service"),field("at","Fecha y hora","date"),field("dueHours","Dentro de (horas)","number",true,"24")]),
   block("loss", "Registrar motivo de pérdida", "commercial", "Registra el motivo sin cambiar la etapa.", [field("reason", "Motivo", "text", true)]),
   block("signup_request", "Solicitar confirmación de alta", "commercial", "Crea una tarea para que el equipo compruebe el alta.", taskFields),
   block("withdraw", "Registrar retirada", "commercial", "Mantiene la baja y añade el contacto a exclusión cuando el evento es una retirada."),

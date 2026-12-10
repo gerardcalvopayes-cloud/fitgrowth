@@ -1,6 +1,8 @@
 import type { AppData } from "../types";
 import { ingestEvent } from "./engine";
 import type { AutomationEvent, EventKind } from "./model";
+import { occupancy } from "../calendar/availability";
+import { addMinutes } from "../calendar/time";
 
 export function detectAutomationEvents(previous: AppData, next: AppData, at: string): AutomationEvent[] {
   const changes: AutomationEvent[] = [];
@@ -41,10 +43,34 @@ export function detectAutomationEvents(previous: AppData, next: AppData, at: str
   const oldBookings = new Map(previous.bookings.map(item => [item.id, item]));
   for (const booking of next.bookings) {
     const old = oldBookings.get(booking.id);
-    const scope = { bookingId: booking.id };
-    if (booking.status === "confirmada" && old?.status !== "confirmada") create("booking_created", `${booking.id}:${at}`, booking.leadId, booking.gymId, scope);
+    if (!next.leads.some(l => l.id === booking.leadId && l.gymId === booking.gymId)) continue;
+    const scope = { bookingId: booking.id, sessionId: booking.sessionId, detail: booking.service, verified: Boolean(booking.acceptanceAt) };
+    if (!old && booking.sessionId) create("booking_requested", booking.id, booking.leadId, booking.gymId, scope);
+    if (booking.status === "confirmada" && (!old || old.status === "pendiente" || old.status === "solicitud")) create("booking_created", `${booking.id}:${at}`, booking.leadId, booking.gymId, scope);
     if (booking.status === "cancelada" && old?.status !== "cancelada") create("booking_cancelled", `${booking.id}:${at}`, booking.leadId, booking.gymId, scope);
     if (booking.attended && !old?.attended) create("booking_attended", `${booking.id}:${at}`, booking.leadId, booking.gymId, scope);
+    if (booking.status === "no_asistida" && old?.status !== "no_asistida") create("booking_missed", `${booking.id}:${at}`, booking.leadId, booking.gymId, scope);
+    if (old && (old.startAt !== booking.startAt || old.duration !== booking.duration || old.trainerId !== booking.trainerId || old.resourceId !== booking.resourceId)) create("booking_modified", `${booking.id}:${at}`, booking.leadId, booking.gymId, scope);
+    const clock = next.calendar.clock;
+    if (clock && clock !== previous.calendar.clock && booking.startAt > clock && ["confirmada", "reprogramada"].includes(booking.status) &&
+      booking.startAt <= addMinutes(clock, 1440)) create("session_soon", booking.id + ":" + booking.startAt, booking.leadId, booking.gymId, { ...scope, at: clock });
+  }
+  if (previous.bookings !== next.bookings || previous.calendar.waiting !== next.calendar.waiting || previous.calendar.clock !== next.calendar.clock) {
+    const oldWaiting = new Map(previous.calendar.waiting.map(w => [w.id, w]));
+    for (const w of next.calendar.waiting) if (w !== oldWaiting.get(w.id)) {
+      create("waitlist_updated", w.id + ":" + w.state + ":" + (w.offeredUntil ?? ""), w.leadId, w.gymId, { sessionId: w.sessionId });
+      if (w.state === "ofrecida") create("seat_released", w.id + ":" + w.offeredUntil, w.leadId, w.gymId, { sessionId: w.sessionId });
+    }
+    const affected = new Set(next.bookings.filter(b => b.sessionId && oldBookings.get(b.id) !== b).map(b => b.sessionId));
+    for (const session of next.calendar.sessions.filter(s => affected.has(s.id))) {
+      const old = previous.calendar.sessions.find(s => s.id === session.id);
+      if (!old) continue;
+      const before = occupancy(previous, old, previous.calendar.clock ?? at);
+      const after = occupancy(next, session, next.calendar.clock ?? at);
+      const booking = next.bookings.find(b => b.sessionId === session.id && oldBookings.get(b.id) !== b && next.leads.some(l => l.id === b.leadId && l.gymId === b.gymId));
+      if (booking && before.available && !after.available) create("session_full", session.id + ":" + booking.id + ":" + at, booking.leadId, booking.gymId, { sessionId: session.id, bookingId: booking.id });
+      if (booking && !before.available && after.available) create("seat_released", session.id + ":" + booking.id + ":" + at, booking.leadId, booking.gymId, { sessionId: session.id, bookingId: booking.id });
+    }
   }
   const order: Partial<Record<EventKind, number>> = { consent_withdrawn: 0, human_requested: 1, signup_confirmed: 2, message_received: 4 };
   return changes.sort((a, b) => (order[a.kind] ?? 3) - (order[b.kind] ?? 3));

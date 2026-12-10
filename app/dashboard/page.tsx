@@ -5,6 +5,7 @@ import { Building2, CalendarCheck2, CheckCircle2, CircleDollarSign, Clock3, Euro
 import { useApp } from "@/components/providers/app-provider";
 import { scopedData, performanceByGym } from "@/lib/analytics";
 import { automationMetrics } from "@/lib/automations/metrics";
+import { bookingMetrics } from "@/lib/calendar/report";
 import { dateTime, euro, number, pct } from "@/lib/utils";
 import { TrendChart, SourceChart, FunnelVisual } from "@/components/dashboard/dashboard-charts";
 import { Badge } from "@/components/ui/badge";
@@ -14,10 +15,11 @@ export default function DashboardPage() {
   const { data, selectedGymId, setSelectedGymId, hydrated } = useApp(); const [period, setPeriod] = useState("30");
   const [automationEnd] = useState(() => Date.now());
   const s = useMemo(() => scopedData(data, selectedGymId, period), [data, selectedGymId, period]);
+  const calendar = bookingMetrics(data, s.bookings, data.calendar.sessions.filter(item => selectedGymId === "all" || item.gymId === selectedGymId), new Date(automationEnd).toISOString());
   const metrics = [
     ["Gimnasios activos", s.gyms.length, "+1 este trimestre"], ["Clientes potenciales", s.allLeads.length, `${s.leads.length} en el periodo`],
-    ["Nuevos contactos", s.leads.length, "+12,4% vs. anterior"], ["Pruebas reservadas", s.bookings.length, `${s.bookings.filter(b => b.status === "confirmada").length} confirmadas`],
-    ["Pruebas realizadas", s.bookings.filter(b => b.attended).length, `${pct(s.bookings.length ? s.bookings.filter(b => b.attended).length / s.bookings.length * 100 : 0)} asistencia`],
+    ["Nuevos contactos", s.leads.length, "+12,4% vs. anterior"], ["Pruebas reservadas", calendar.trials, `${calendar.pending} reservas pendientes`],
+    ["Pruebas realizadas", calendar.attendedTrials, calendar.attendanceRate === null ? "Sin datos de asistencia" : calendar.attendanceRate + "% de asistencia"],
     ["Nuevos socios", s.members.length, "Objetivo mensual en curso"], ["Tasa de conversión", pct(s.conversion), "+1,8 pp vs. anterior"],
     ["Inversión publicitaria", euro.format(s.spent), "Presupuesto estimado"], ["Coste por contacto", euro.format(s.cpl), "Calculado sobre inversión"],
     ["Coste por socio", euro.format(s.cac), "Calculado sobre altas"], ["Facturación estimada", euro.format(s.revenue), "Valor a 6 meses"],
