@@ -1,3 +1,5 @@
+import type { MessagingData, Thread } from "./messaging-types";
+
 export type GymStatus = "activo" | "pausado" | "archivado";
 export type LeadStage = "nuevo" | "contactado" | "reserva" | "prueba" | "socio" | "perdido";
 export type LeadSource = "Meta Ads" | "Google" | "Instagram" | "Referido" | "Web" | "Evento";
@@ -45,7 +47,7 @@ export interface CrmTask {
   type: TaskType; dueAt: string; priority: ContactPriority; status: TaskStatus; completedAt?: string; createdAt: string;
 }
 export interface SavedView { id: string; name: string; filters: Record<string, string>; createdAt: string; }
-export interface Conversation { id: string; gymId: string; leadId: string; channel: "WhatsApp" | "Instagram" | "Web"; unread: number; lastMessage: string; updatedAt: string; }
+export type Conversation = Thread;
 export interface Automation { id: string; gymId: string | "all"; name: string; trigger: string; status: "activa" | "borrador"; runs: number; }
 export interface Campaign { id: string; gymId: string; name: string; channel: string; spent: number; leads: number; status: "activa" | "pausada"; }
 export interface AppData {
@@ -53,4 +55,5 @@ export interface AppData {
   activities: Activity[]; notes: ContactNote[]; tasks: CrmTask[]; pipelineStages: PipelineStage[];
   pipelineTemplates: PipelineTemplate[]; savedViews: SavedView[]; conversations: Conversation[];
   automations: Automation[]; campaigns: Campaign[];
+  messaging: MessagingData;
 }

@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { toast } from "sonner";
 import { appStorage } from "@/lib/storage";
 import { createDemoData } from "@/lib/mock-data";
+import { reconcileFollowUps } from "@/lib/messaging";
 import type { AppData, Gym } from "@/lib/types";
 
 type ContextValue = {
@@ -24,7 +25,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateGym = useCallback((gym: Gym) => { setData(prev => ({ ...prev, gyms: prev.gyms.map(item => item.id === gym.id ? gym : item) })); toast.success("Cambios guardados"); }, []);
   const archiveGym = useCallback((id: string) => { setData(prev => ({ ...prev, gyms: prev.gyms.map(gym => gym.id === id ? { ...gym, status: "archivado" as const } : gym) })); if (selectedGymId === id) setSelectedGymId("all"); toast.success("Gimnasio archivado"); }, [selectedGymId, setSelectedGymId]);
   const resetDemo = useCallback(() => { setData(appStorage.reset()); setSelectedGymId("all"); toast.success("Datos de demostración restablecidos"); }, [setSelectedGymId]);
-  const updateData = useCallback((updater: (current: AppData) => AppData) => setData(current => updater(current)), []);
+  const updateData = useCallback((updater: (current: AppData) => AppData) => {
+    const at = new Date().toISOString();
+    setData(current => reconcileFollowUps(updater(current), at));
+  }, []);
   const value = useMemo(() => ({ data, hydrated, selectedGymId, selectedGym: data.gyms.find(g => g.id === selectedGymId), setSelectedGymId, addGym, updateGym, archiveGym, resetDemo, updateData }), [data, hydrated, selectedGymId, setSelectedGymId, addGym, updateGym, archiveGym, resetDemo, updateData]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

@@ -13,7 +13,23 @@ import { Priority } from "./crm-kanban";
 
 export function ContactsTable({contacts,onOpen,onEdit,onTask}:{contacts:Lead[];onOpen:(l:Lead)=>void;onEdit:(l:Lead)=>void;onTask:(l:Lead)=>void}){const{data,updateData,selectedGymId}=useApp();const[selected,setSelected]=useState<string[]>([]);const[sort,setSort]=useState<"name"|"createdAt"|"score">("createdAt");const[asc,setAsc]=useState(false);const[fileRows,setFileRows]=useState<Record<string,string>[]>([]);const[importOpen,setImportOpen]=useState(false);const[importGym,setImportGym]=useState(selectedGymId==="all"?data.gyms[0]?.id??"":selectedGymId);const fileRef=useRef<HTMLInputElement>(null);
  const sorted=useMemo(()=>[...contacts].sort((a,b)=>{const av=sort==="score"?a.score:sort==="createdAt"?+new Date(a.createdAt):a.name;const bv=sort==="score"?b.score:sort==="createdAt"?+new Date(b.createdAt):b.name;return(av<bv?-1:av>bv?1:0)*(asc?1:-1)}),[contacts,sort,asc]);const selectedContacts=data.leads.filter(l=>selected.includes(l.id));const sameGym=selectedContacts.every(l=>l.gymId===selectedContacts[0]?.gymId);const bulkStages=sameGym?data.pipelineStages.filter(s=>s.gymId===selectedContacts[0]?.gymId).sort((a,b)=>a.position-b.position):[];
- function toggleAll(){setSelected(selected.length===sorted.length?[]:sorted.map(l=>l.id))}function removeSelected(){if(!window.confirm(`¿Eliminar definitivamente ${selected.length} contactos?`))return;updateData(d=>({...d,leads:d.leads.filter(l=>!selected.includes(l.id)),tasks:d.tasks.filter(t=>!selected.includes(t.leadId)),notes:d.notes.filter(n=>!selected.includes(n.leadId))}));setSelected([]);toast.success("Contactos eliminados")}
+ function toggleAll(){setSelected(selected.length===sorted.length?[]:sorted.map(l=>l.id))}
+ function removeSelected(){
+   if(!window.confirm(`¿Eliminar definitivamente ${selected.length} contactos y sus datos asociados?`))return;
+   const ids=new Set(selected);
+   updateData(d=>({...d,
+     leads:d.leads.filter(lead=>!ids.has(lead.id)),
+     tasks:d.tasks.filter(task=>!ids.has(task.leadId)),
+     notes:d.notes.filter(note=>!ids.has(note.leadId)),
+     conversations:d.conversations.filter(thread=>!ids.has(thread.leadId)),
+     bookings:d.bookings.filter(booking=>!ids.has(booking.leadId)),
+     activities:d.activities.filter(activity=>!activity.leadId||!ids.has(activity.leadId)),
+     messaging:{...d.messaging,events:d.messaging.events.filter(event=>!ids.has(event.leadId)),
+       exclusions:d.messaging.exclusions.filter(item=>!ids.has(item.leadId)||Boolean(item.phone))},
+   }));
+   setSelected([]);
+   toast.success("Contactos eliminados");
+ }
  function exportCsv(){const blob=new Blob([contactsToCsv(contacts)],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="fitgrowth-contactos.csv";a.click();URL.revokeObjectURL(url);toast.success("CSV exportado",{description:`${contacts.length} contactos filtrados.`})}
  function loadFile(file?:File){if(!file)return;file.text().then(text=>{setFileRows(parseCsv(text));setImportOpen(true)})}
  function doImport(){const stage=data.pipelineStages.find(s=>s.gymId===importGym);if(!stage)return;let next=data;fileRows.forEach((row,index)=>{const name=row.nombre||row.name||"Contacto";const last=row.apellidos||row.lastname||"Importado";next=createContact(next,{gymId:importGym,firstName:name,lastName:last,name:`${name} ${last}`,email:row.email||"",phone:row.telefono||row.phone||"",preferredLanguage:"es",source:(row.origen as LeadSource)||"Web",campaign:row.campana||"Importación CSV",serviceInterest:row.servicio||data.gyms.find(g=>g.id===importGym)?.services[0]||"",stageId:stage.id,stage:"nuevo",priority:"media",assigneeId:data.users[0]?.id||"",tags:["Importado"],preferredSchedule:"Sin preferencia",trainingGoal:"No especificado",estimatedValue:600,nextFollowUpAt:undefined,consent:emptyConsent()});void index});updateData(()=>next);setImportOpen(false);setFileRows([]);toast.success("Importación completada",{description:`${fileRows.length} contactos añadidos. Los duplicados se han conservado para revisión.`})}

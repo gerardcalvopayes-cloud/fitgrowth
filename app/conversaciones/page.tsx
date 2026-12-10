@@ -1,9 +1,60 @@
 "use client";
-import { useMemo, useState } from "react";
-import { MessageCircle, Search } from "lucide-react";
+
+import { useState } from "react";
+import { Activity, BarChart3, Bot, FlaskConical, InboxIcon, LayoutTemplate, Settings2 } from "lucide-react";
 import { useApp } from "@/components/providers/app-provider";
 import { DemoHeader } from "@/components/shared/demo-header";
-import { Badge } from "@/components/ui/badge";
-import { dateTime } from "@/lib/utils";
+import { Inbox } from "@/components/messaging/inbox";
+import { Simulator } from "@/components/messaging/simulator";
+import { AssistantSettings, ChannelsSettings, TemplatesSettings } from "@/components/messaging/settings";
+import { ActivityCenter, Reporting } from "@/components/messaging/reporting";
+import { GymPicker, quiet } from "@/components/messaging/shared";
+import { cn } from "@/lib/utils";
 
-export default function ConversationsPage(){const{data,selectedGymId}=useApp();const[active,setActive]=useState(data.conversations[0]?.id);const[q,setQ]=useState("");const items=useMemo(()=>data.conversations.filter(c=>selectedGymId==="all"||c.gymId===selectedGymId).filter(c=>data.leads.find(l=>l.id===c.leadId)?.name.toLowerCase().includes(q.toLowerCase())),[data,selectedGymId,q]);const current=items.find(c=>c.id===active)??items[0];const lead=data.leads.find(l=>l.id===current?.leadId);return <div className="page-enter space-y-5"><DemoHeader title="Conversaciones" description="Bandeja unificada de ejemplo. No está conectada a WhatsApp, Instagram ni otros canales externos."/><div className="data-panel grid min-h-[620px] overflow-hidden md:grid-cols-[320px_1fr]"><aside className="border-b md:border-b-0 md:border-r"><div className="border-b p-3"><label className="relative"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted-foreground)]"/><input value={q} onChange={e=>setQ(e.target.value)} className="h-9 w-full rounded-lg bg-[var(--surface-strong)] pl-9 pr-3 text-sm" placeholder="Buscar conversación…"/></label></div><div className="max-h-72 overflow-y-auto md:max-h-[560px]">{items.map(c=>{const l=data.leads.find(x=>x.id===c.leadId);return <button key={c.id} onClick={()=>setActive(c.id)} className={`flex w-full gap-3 border-b p-4 text-left hover:bg-[var(--surface-strong)] ${current?.id===c.id?"bg-[var(--brand-soft)]":""}`}><div className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--surface-strong)] text-xs font-bold">{l?.name.split(" ").map(w=>w[0]).join("")}</div><div className="min-w-0 flex-1"><div className="flex items-center"><p className="truncate text-sm font-semibold">{l?.name}</p>{c.unread>0&&<span className="ml-auto grid size-5 place-items-center rounded-full bg-[var(--brand)] text-[10px] text-white">{c.unread}</span>}</div><p className="mt-1 truncate text-xs text-[var(--muted-foreground)]">{c.lastMessage}</p></div></button>})}</div></aside><section className="flex min-h-[420px] flex-col">{current?<><header className="flex items-center gap-3 border-b p-4"><div><p className="font-semibold">{lead?.name}</p><p className="text-xs text-[var(--muted-foreground)]">{current.channel} · Canal simulado</p></div><Badge tone="success" className="ml-auto">Contacto activo</Badge></header><div className="flex-1 space-y-4 bg-[var(--surface-strong)]/40 p-5"><div className="ml-auto max-w-[75%] rounded-2xl rounded-br-sm bg-[var(--brand)] p-3 text-sm text-white">Hola, {lead?.name}. ¿Te gustaría reservar una clase de prueba esta semana?</div><div className="max-w-[75%] rounded-2xl rounded-bl-sm bg-[var(--surface)] p-3 text-sm shadow-sm">{current.lastMessage}<p className="mt-2 text-[10px] text-[var(--muted-foreground)]">{dateTime(current.updatedAt)}</p></div></div><div className="border-t p-4"><div className="flex h-11 items-center rounded-xl bg-[var(--surface-strong)] px-4 text-sm text-[var(--muted-foreground)]"><MessageCircle className="mr-2 size-4"/>Respuesta deshabilitada en la demostración</div></div></>:<div className="grid flex-1 place-items-center text-sm text-[var(--muted-foreground)]">Selecciona una conversación</div>}</section></div></div>}
+const views = [
+  { id: "inbox", label: "Bandeja", Icon: InboxIcon },
+  { id: "simulator", label: "Simulador de captación", Icon: FlaskConical },
+  { id: "assistant", label: "Asistente comercial", Icon: Bot },
+  { id: "templates", label: "Plantillas", Icon: LayoutTemplate },
+  { id: "channels", label: "Canales", Icon: Settings2 },
+  { id: "stats", label: "Estadísticas", Icon: BarChart3 },
+  { id: "activity", label: "Actividad", Icon: Activity },
+] as const;
+type View = typeof views[number]["id"];
+
+export default function ConversationsPage() {
+  const { data, hydrated, selectedGymId, setSelectedGymId, updateData } = useApp();
+  const [view, setView] = useState<View>("inbox");
+  const [localGymId, setLocalGymId] = useState("");
+  const scopedId = data.gyms.some(gym => gym.id === selectedGymId) ? selectedGymId : "all";
+  const configView = view === "assistant" || view === "channels";
+  const configGym = data.gyms.find(gym => gym.id === (scopedId === "all" ? localGymId : scopedId)) ?? data.gyms[0];
+  return <div className="space-y-4 pb-4">
+    <DemoHeader title="Conversaciones" description="Gestiona las conversaciones comerciales y prueba el asistente de cada gimnasio con mensajes simulados.">
+      {!configView && <div className="w-full sm:w-56"><GymPicker gyms={data.gyms} value={scopedId} all onChange={setSelectedGymId} /></div>}
+    </DemoHeader>
+    <nav aria-label="Módulo de conversaciones" className="flex flex-wrap gap-1 border-b border-[var(--border)] pb-2">
+      {views.map(({ id, label, Icon }) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => setView(id)}
+        className={cn("flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[var(--brand)] sm:text-sm",
+          view === id ? "bg-[var(--brand-soft)] text-[var(--brand)]" : "text-[var(--muted-foreground)] hover:bg-[var(--surface-strong)] hover:text-[var(--foreground)]")}>
+        <Icon className="size-4" aria-hidden />{label}
+      </button>)}
+    </nav>
+    {!hydrated ? <section aria-busy="true" aria-label="Cargando conversaciones" className="data-panel grid h-[420px] grid-cols-[1fr_2fr] gap-5 p-5">
+      <div className="animate-pulse rounded-lg bg-[var(--surface-strong)]" /><div className="animate-pulse rounded-lg bg-[var(--surface-strong)]" />
+    </section> : view === "inbox" ? <Inbox key={scopedId} data={data} gymId={scopedId} update={updateData} /> :
+      <section className="data-panel min-w-0 p-4 sm:p-5">
+        {configView && configGym && <div className="mb-5 max-w-xs"><GymPicker gyms={data.gyms} value={configGym.id} onChange={id => {
+          setLocalGymId(id);
+          if (scopedId !== "all") setSelectedGymId(id);
+        }} /></div>}
+        {configView && !configGym && <p className={`text-sm ${quiet}`}>Crea un gimnasio para configurar sus comunicaciones.</p>}
+        {view === "simulator" && <Simulator key={scopedId} data={data} scope={scopedId} update={updateData} />}
+        {view === "assistant" && configGym && <AssistantSettings key={configGym.id} data={data} gym={configGym} update={updateData} />}
+        {view === "channels" && configGym && <ChannelsSettings key={configGym.id} data={data} gym={configGym} update={updateData} />}
+        {view === "templates" && <TemplatesSettings key={scopedId} data={data} gymId={scopedId} update={updateData} />}
+        {view === "stats" && <Reporting key={scopedId} data={data} gymId={scopedId} />}
+        {view === "activity" && <ActivityCenter key={scopedId} data={data} gymId={scopedId} />}
+      </section>}
+  </div>;
+}

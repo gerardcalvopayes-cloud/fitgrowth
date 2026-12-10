@@ -15,13 +15,13 @@ export const stageToLegacy = (stage: PipelineStage): LeadStage => stage.semantic
 export const legacyStageKey = (stage: LeadStage) => ({ nuevo: "new", contactado: "contacted", reserva: "trial_booked", prueba: "trial_done", socio: "won", perdido: "lost" }[stage]);
 export const uid = (prefix: string) => `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
-export function scoreContact(contact: Pick<Lead, "stage" | "lastInteractionAt">, hasReplies = false) {
+export function scoreContact(contact: Pick<Lead, "stage" | "lastInteractionAt">, hasReplies = false, reference = Date.now()) {
   let score = 15; const factors = ["Contacto registrado: +15"];
   if (contact.stage !== "nuevo") { score += 15; factors.push("Ya se ha contactado: +15"); }
   if (hasReplies) { score += 15; factors.push("Ha respondido: +15"); }
   if (["reserva", "prueba", "socio"].includes(contact.stage)) { score += 25; factors.push("Clase solicitada o reservada: +25"); }
   if (["prueba", "socio"].includes(contact.stage)) { score += 20; factors.push("Asistencia registrada: +20"); }
-  const days = Math.floor((Date.now() - new Date(contact.lastInteractionAt).getTime()) / 86400000);
+  const days = Math.floor((reference - new Date(contact.lastInteractionAt).getTime()) / 86400000);
   if (days <= 2) { score += 10; factors.push("Interacción reciente: +10"); } else if (days > 14) { score -= 15; factors.push("Más de 14 días sin interacción: −15"); }
   return { score: Math.max(0, Math.min(100, score)), factors };
 }
@@ -34,12 +34,12 @@ export function createContact(data: AppData, input: Omit<Lead, "id" | "createdAt
   return { ...data, leads: [lead, ...data.leads], activities: [{ id: uid("activity"), gymId: lead.gymId, leadId: id, type: "created", text: "Contacto creado", createdAt: now }, ...data.activities] };
 }
 export function updateContact(data: AppData, contact: Lead): AppData { return { ...data, leads: data.leads.map(item => item.id === contact.id ? { ...contact, updatedAt: new Date().toISOString() } : item) }; }
-export function moveContact(data: AppData, leadId: string, stageId: string, order = 0): AppData {
+export function moveContact(data: AppData, leadId: string, stageId: string, order = 0, at = new Date().toISOString()): AppData {
   const lead = data.leads.find(item => item.id === leadId); const stage = data.pipelineStages.find(item => item.id === stageId);
-  if (!lead || !stage || lead.stageId === stageId) return data;
-  const old = data.pipelineStages.find(item => item.id === lead.stageId); const now = new Date().toISOString(); const legacy = stageToLegacy(stage);
+  if (!lead || !stage || stage.gymId !== lead.gymId || lead.stageId === stageId) return data;
+  const old = data.pipelineStages.find(item => item.id === lead.stageId); const now = at; const legacy = stageToLegacy(stage);
   const next = { ...lead, stageId, stage: legacy, order, updatedAt: now, lastInteractionAt: now, convertedAt: stage.semantic === "won" ? now : lead.convertedAt, lostAt: stage.semantic === "lost" ? now : lead.lostAt };
-  const scored = scoreContact(next, data.conversations.some(c => c.leadId === leadId));
+  const scored = scoreContact(next, data.conversations.some(c => c.leadId === leadId && c.messages.some(message => message.direction === "in")), +new Date(at));
   return { ...data, leads: data.leads.map(item => item.id === leadId ? { ...next, score: scored.score, scoreFactors: scored.factors } : item), tasks: stage.semantic === "lost" ? data.tasks.map(task => task.leadId === leadId && task.status === "pending" ? { ...task, status: "cancelled" as const } : task) : data.tasks, activities: [{ id: uid("activity"), gymId: lead.gymId, leadId, type: "stage_changed", text: `Etapa cambiada de ${old?.name ?? "Sin etapa"} a ${stage.name}`, createdAt: now, metadata: { from: lead.stageId, to: stageId } }, ...data.activities] };
 }
 export function upsertTask(data: AppData, task: CrmTask): AppData { const exists = data.tasks.some(t => t.id === task.id); return { ...data, tasks: exists ? data.tasks.map(t => t.id === task.id ? task : t) : [task, ...data.tasks] }; }
