@@ -10,7 +10,13 @@ export function safeLink(input:string) {
 }
 
 export function safeImage(input:string) {
-  return /^\/landing-media\/[\w.-]+\.(jpg|jpeg|png|webp|avif)$/i.test(input)||/^idb:[\w:-]+$/.test(input)?input:"";
+  return /^\/landing-media\/[\w.-]+\.(jpg|jpeg|png|webp|avif)$/i.test(input)||/^idb:[\w:-]+$/.test(input)||
+    /^\/api\/shared\/media\/[\w-]+\/[a-f0-9]{64}$/.test(input)?input:"";
+}
+
+export function landingImages(content:LandingContent) {
+  return [content.theme.logo,content.shareImage,content.experiment?.b.image,
+    ...content.blocks.flatMap(block=>[block.media,...block.items.map(item=>item.media)])].filter((image):image is string=>Boolean(image));
 }
 
 export function safeVideo(input:string) {
@@ -56,7 +62,7 @@ export function formProblems(form:LeadForm) {
   return errors;
 }
 
-export function checkFields(form:LeadForm, values:Record<string,FormValue>, serviceIds:string[], step?:number) {
+export function checkFields(form:LeadForm, values:Record<string,FormValue>, serviceIds:string[], step?:number, live=false) {
   const active=visibleFields(form,values);
   const errors:Record<string,string>={};
   for(const f of active) {
@@ -68,10 +74,10 @@ export function checkFields(form:LeadForm, values:Record<string,FormValue>, serv
     if(!correctType) issue="Selecciona un valor válido.";
     else if(f.required&&!(text||(Array.isArray(value)&&value.length)||value===true)) issue="Completa este campo.";
     else if(text) {
-      if(["short","long","schedule"].includes(f.type)&&sensitive.test(text)) issue="Usa solo información comercial ficticia. Omite datos sensibles.";
+      if(["short","long","schedule"].includes(f.type)&&sensitive.test(text)) issue="Omite datos sensibles.";
       if(text.length>(f.type==="long"?600:160)) issue="El valor es demasiado largo.";
-      if(f.type==="email"&&!/^[^\s@]+@[^\s@]+\.(?:invalid|example|test)$/i.test(text)) issue="Usa un correo ficticio, por ejemplo ana@example.invalid.";
-      if(f.type==="phone"&&!/^(?:34)?000\d{6}$/.test(text.replace(/[\s()+-]/g,""))) issue="Usa un número ficticio que empiece por 000, por ejemplo +34 000 000 123.";
+      if(f.type==="email"&&!(live ? /^[^\s@]+@[^\s@]+\.[^\s@.]+$/i : /^[^\s@]+@[^\s@]+\.(?:invalid|example|test)$/i).test(text)) issue=live?"Indica un correo válido.":"Usa un correo ficticio, por ejemplo ana@example.invalid.";
+      if(f.type==="phone"&&!(live ? /^\+?\d{7,15}$/ : /^(?:34)?000\d{6}$/).test(live?text.replace(/[\s()-]/g,""):text.replace(/[\s()+-]/g,""))) issue=live?"Indica un número de teléfono válido.":"Usa un número ficticio que empiece por 000, por ejemplo +34 000 000 123.";
       if(f.type==="service"&&!serviceIds.includes(text)) issue="Selecciona un servicio de este gimnasio.";
       if(f.type==="select"&&!f.options.includes(text)) issue="Selecciona una opción válida.";
       if(f.type==="date"&&(!/^\d{4}-\d{2}-\d{2}$/.test(text)||!Number.isFinite(Date.parse(text)))) issue="Indica una fecha válida.";

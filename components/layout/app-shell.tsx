@@ -16,7 +16,7 @@ const nav = [
 ] as const;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname(); const { theme, setTheme } = useTheme(); const { data, hydrated, selectedGymId, setSelectedGymId } = useApp();
+  const pathname = usePathname(); const { theme, setTheme } = useTheme(); const { data, hydrated, selectedGymId, setSelectedGymId, shared, signOut } = useApp();
   const [collapsed, setCollapsed] = useState(false); const [mobile, setMobile] = useState(false);
   const title = nav.find(([href]) => pathname.startsWith(href))?.[1] ?? "FitGrowth";
   const overdueTasks = hydrated ? data.tasks.filter(task => task.status === "pending" && new Date(task.dueAt) < new Date() && (selectedGymId === "all" || task.gymId === selectedGymId)).length : 0;
@@ -39,7 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="ml-auto flex items-center gap-2">
           <label className="relative hidden sm:block"><span className="sr-only">Seleccionar gimnasio</span><Building2 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted-foreground)]" /><select className="h-9 max-w-56 appearance-none rounded-lg border border-[var(--border)] bg-[var(--surface)] pl-9 pr-8 text-sm font-medium outline-none focus:ring-2 focus:ring-[var(--brand-soft)]" value={selectedGymId} onChange={e => setSelectedGymId(e.target.value)}><option value="all">Todos los gimnasios</option>{data.gyms.filter(g => g.status !== "archivado").map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select><ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-[var(--muted-foreground)]" /></label>
           <Button variant="ghost" size="icon" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="Cambiar tema"><Sun className="size-4 dark:hidden" /><Moon className="hidden size-4 dark:block" /></Button>
-          <div className="grid size-8 place-items-center rounded-full bg-[var(--brand-soft)] text-xs font-bold text-[var(--brand)]">AG</div>
+          {shared ? <Button variant="ghost" size="sm" onClick={signOut}>Salir</Button> : <div className="grid size-8 place-items-center rounded-full bg-[var(--brand-soft)] text-xs font-bold text-[var(--brand)]">AG</div>}
         </div>
       </header>
       <main className="mx-4 max-w-[1600px] py-4 pr-4 md:py-6 lg:mx-auto lg:p-6">{children}</main>

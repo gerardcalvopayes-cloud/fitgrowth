@@ -28,6 +28,18 @@ El motor valida horarios del gimnasio, disponibilidades, bloqueos, solapamientos
 
 Las modificaciones se conservan en este navegador. Los recordatorios avanzan mediante un reloj virtual. El proveedor de calendario es simulado y el contrato de reservas deja la validación transaccional para un futuro repositorio compartido. Usa exclusivamente datos ficticios en el portal.
 
+## Landing pages y CRM compartidos
+
+1. Conecta PostgreSQL al proyecto de Vercel. Usa la cadena de conexión con TLS como variable de servidor `DATABASE_URL`.
+2. Configura `FITGROWTH_ACCESS_KEY` con un código aleatorio de al menos 32 caracteres y compártelo con el equipo mediante un gestor de contraseñas. El acceso es de equipo para una sola agencia. Cambiar el código invalida las sesiones existentes.
+3. Configura `FITGROWTH_SHARED=1` y vuelve a desplegar. La primera conexión crea las tablas `fitgrowth_workspace`, `fitgrowth_request_limits` y `fitgrowth_landing_media`. La conexión inicial necesita permisos para crear esas tablas.
+4. En **Landing pages**, crea o importa una publicación desde **Importar páginas de este navegador**. La importación conserva las versiones y los enlaces de páginas cuyo gimnasio existe en el espacio. Comprueba el enlace público en otra ventana. Los contactos históricos locales permanecen en la demo.
+5. Para aceptar datos reales, edita el aviso, responsable, finalidad, versión y URL HTTPS de la política en el formulario. Sustituye el texto de consentimiento comercial de la plantilla y revisa también el formulario alternativo si habilitas una prueba A/B. Las plantillas de demostración aceptan datos ficticios.
+
+El CRM compartido carga los cambios de otros navegadores al recuperar el foco y cada 12 segundos mientras la pestaña está visible. Las modificaciones usan una revisión para evitar sobrescribir cambios concurrentes. Los envíos validan la publicación vigente y guardan el contacto, el consentimiento y la actividad en una transacción. Las respuestas públicas no incluyen datos del CRM. El bloque público de reservas indica cómo solicitar un horario. Las reservas del CRM y la mensajería simulada conservan su flujo por separado.
+
+El espacio compartido empieza con los gimnasios y páginas de ejemplo. Para probarlo en local, configura las mismas variables en un archivo `.env.local` con una base de pruebas. Con el modo compartido desactivado se conserva la experiencia original de demostración.
+
 ## Landing pages y formularios de demostración
 
 1. Abre **Landing pages**, crea un borrador y selecciona un gimnasio. Puedes elegir una plantilla, previsualizar tamaños y publicar una versión local.

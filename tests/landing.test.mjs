@@ -13,6 +13,7 @@ const {routeAppChanges}=await import("../lib/automations/events.ts");
 const {availableSessions}=await import("../lib/calendar/availability.ts");
 const {reserve,changeBooking}=await import("../lib/calendar/operations.ts");
 const {addMinutes}=await import("../lib/calendar/time.ts");
+const {publicLanding,isLiveForm}=await import("../lib/shared/public-landing.ts");
 hook.deregister();
 
 const at="2026-12-10T09:00:00.000Z";
@@ -41,6 +42,34 @@ test("las páginas de ejemplo se publican sin almacenamiento previo y migrar pre
   assert.deepEqual(restored.bookings,base.bookings);
   assert.equal(restored.automations.filter(a=>a.id.startsWith("landing-welcome:")).length,3);
   assert.deepEqual(migrate(JSON.parse(JSON.stringify(restored))).landing,JSON.parse(JSON.stringify(restored.landing)));
+});
+
+test("una publicación compartida entrega solo su versión vigente y los datos públicos del gimnasio",()=>{
+  const {base,page}=fixture();
+  const unpublished={...page,draft:{...page.draft,title:"Contenido interno que aún no se publicó"}};
+  const data={...base,landing:{...base.landing,pages:[unpublished]}};
+  const view=publicLanding(data,"urban-training","clase-gratuita",at,"test");
+  assert.ok(view);
+  assert.equal(view.live,false);
+  assert.equal(view.content.experiment,undefined);
+  assert.deepEqual(view.content.config.campaignIds,[]);
+  assert.equal(view.content.config.ownerId,"");
+  const exposed=JSON.stringify(view);
+  assert.doesNotMatch(exposed,/Contenido interno|adBudget|monthlyLeadGoal|automationRuntime|scoreFactors|internalNotes/);
+  assert.equal(publicLanding({...data,landing:{...data.landing,pages:[{...page,state:"offline"}]}},"urban-training","clase-gratuita",at,"test"),undefined);
+});
+
+test("la política publicada habilita contactos reales sin cambiar la validación del simulador",()=>{
+  const {content,values,service}=fixture();
+  const email=content.form.fields.find(f=>f.crm==="email").id;
+  const phone=content.form.fields.find(f=>f.crm==="phone").id;
+  const real={...values,[email]:"contacto@example.org",[phone]:"+34 611 000 111"};
+  const form={...content.form,privacy:{...content.form.privacy,version:"2",url:"https://example.org/privacidad",purpose:"Atender la solicitud",text:"Tratamos los datos para responder a tu mensaje."}};
+  assert.equal(isLiveForm(content.form),false);
+  assert.equal(isLiveForm({...form,privacy:{...form.privacy,url:""}}),false);
+  assert.equal(isLiveForm(form),true);
+  assert.ok(checkFields(content.form,real,[service.id])[email]);
+  assert.deepEqual(checkFields(form,real,[service.id],undefined,true),{});
 });
 
 test("la versión publicada queda congelada y el cambio de slug solo se aplica al publicar",()=>{

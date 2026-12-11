@@ -1,13 +1,14 @@
 "use client";
-import { useId,useState } from "react";
+import { useId,useRef,useState } from "react";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { checkFields,safeLink,visibleFields } from "@/lib/landing/content";
 import type { CampaignAttribution,FormValue,LandingContent,FormSubmission } from "@/lib/landing/model";
 
-export type CaptureAction=(values:Record<string,FormValue>,marketing:boolean)=>{submission?:FormSubmission;error?:string};
+type CaptureResult={submission?:FormSubmission;accepted?:boolean;error?:string};
+export type CaptureAction=(values:Record<string,FormValue>,marketing:boolean)=>CaptureResult|Promise<CaptureResult>;
 
-export function CaptureForm({content,services,onStart,onSubmit,onComplete,attribution}:{content:LandingContent;
-  services:Array<{id:string;name:string}>;onStart?:()=>void;onSubmit?:CaptureAction;onComplete?:(submission:FormSubmission)=>void;attribution?:CampaignAttribution}) {
+export function CaptureForm({content,services,onStart,onSubmit,onComplete,attribution,live=false}:{content:LandingContent;
+  services:Array<{id:string;name:string}>;onStart?:()=>void;onSubmit?:CaptureAction;onComplete?:(submission:FormSubmission)=>void;attribution?:CampaignAttribution;live?:boolean}) {
   const {form}=content, id=useId();
   const [values,setValues]=useState<Record<string,FormValue>>(()=>Object.fromEntries(form.fields.map(f=>[f.id, f.type==="check"?f.defaultValue==="true":
     f.type==="multi"?f.defaultValue.split(",").map(s=>s.trim()).filter(Boolean):f.defaultValue])));
@@ -16,14 +17,17 @@ export function CaptureForm({content,services,onStart,onSubmit,onComplete,attrib
   const [marketing,setMarketing]=useState(false);
   const [errors,setErrors]=useState<Record<string,string>>({});
   const [failure,setFailure]=useState("");
-  const [result,setResult]=useState<FormSubmission|false>();
+  const [result,setResult]=useState<FormSubmission|boolean>();
+  const [pending,setPending]=useState(false);
+  const submitting=useRef(false);
   const final=step===form.steps.length-1;
   const fields=visibleFields(form,values);
   function markStart(){if(!started){setStarted(true);onStart?.();}}
   function change(fieldId:string,value:FormValue){markStart();setValues(current=>({...current,[fieldId]:value}));setErrors(current=>({...current,[fieldId]:""}));}
-  function submit(){
+  async function submit(){
+    if(submitting.current)return;
     markStart();
-    const flags=checkFields(form,values,services.map(s=>s.id),final?undefined:step);
+    const flags=checkFields(form,values,services.map(s=>s.id),final?undefined:step,live);
     setErrors(flags);setFailure("");
     if(Object.keys(flags).length){
       const first=fields.find(f=>flags[f.id]);
@@ -32,9 +36,14 @@ export function CaptureForm({content,services,onStart,onSubmit,onComplete,attrib
     }
     if(!final){setStep(step+1);return;}
     if(!onSubmit){setResult(false);return;}
-    const answer=onSubmit(values,marketing);
-    if(answer.error){setFailure(answer.error);return;}
-    if(answer.submission){setResult(answer.submission);onComplete?.(answer.submission);}
+    submitting.current=true;setPending(true);
+    try {
+      const answer=await onSubmit(values,marketing);
+      if(answer.error){setFailure(answer.error);return;}
+      if(answer.submission){setResult(answer.submission);onComplete?.(answer.submission);}
+      else if(answer.accepted)setResult(true);
+    } catch {setFailure("No se pudo enviar. Inténtalo de nuevo.");}
+    finally {submitting.current=false;setPending(false);}
   }
 
   if(result!==undefined){
@@ -75,6 +84,6 @@ export function CaptureForm({content,services,onStart,onSubmit,onComplete,attrib
     </div>}
     {failure&&<p role="alert" className="lp-error">{failure}</p>}
     <div className="lp-actions">{step>0&&<button type="button" className="lp-button secondary" onClick={()=>setStep(step-1)}>Atrás</button>}
-      <button className="lp-button" type="submit">{final?form.submitLabel:"Continuar"} <ArrowRight size={16} aria-hidden /></button></div>
+      <button className="lp-button" type="submit" disabled={pending}>{pending?"Enviando…":final?form.submitLabel:"Continuar"} <ArrowRight size={16} aria-hidden /></button></div>
   </form>;
 }

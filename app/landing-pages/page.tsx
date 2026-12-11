@@ -20,6 +20,7 @@ import { cloneDraft,getPublished,pagePath } from "@/lib/landing/content";
 import { landingMetrics } from "@/lib/landing/report";
 import { pageStates,type LandingPage,type PageState,type LandingTemplate } from "@/lib/landing/model";
 import { uid } from "@/lib/crm";
+import { canImport, localPublications, prepareLocalPage } from "@/lib/landing/import-local";
 
 const tabs=["Páginas","Rendimiento","Recursos","Probar captación"] as const;
 const display=(value:number|null)=>value===null?"—":Math.round(value*10)/10+" %";
@@ -34,7 +35,8 @@ function PageThumbnail({page,hot=false}:{page:LandingPage;hot?:boolean}){
 }
 
 export default function LandingPagesPage(){
-  const {data,hydrated,selectedGymId,setSelectedGymId,updateData}=useApp();
+  const {data,hydrated,shared,selectedGymId,setSelectedGymId,updateData,saveData}=useApp();
+  const labels = shared ? {...pageStates,published:"Publicada",scheduled:"Programada"} : pageStates;
   const [tab,setTab]=useState<typeof tabs[number]>("Páginas");
   const [view,setView]=useState<"cards"|"table">("cards");
   const [editing,setEditing]=useState("");
@@ -49,6 +51,9 @@ export default function LandingPagesPage(){
   const [creation,setCreation]=useState<{gymId:string;title:string;template:string;source?:LandingPage;objective?:{serviceId:string;from:string;to:string;weekdays:number[]}}>();
   const [templatePreview,setTemplatePreview]=useState<LandingTemplate>();
   const [error,setError]=useState("");
+  const [creating,setCreating]=useState(false);
+  const [localPages,setLocalPages]=useState<LandingPage[]>();
+  const [importing,setImporting]=useState("");
   const activeGyms=data.gyms.filter(g=>g.status==="activo");
   const defaultGym=selectedGymId==="all"?activeGyms[0]?.id??"":selectedGymId;
   const scoped=(gymId:string)=>selectedGymId==="all"||gymId===selectedGymId;
@@ -80,14 +85,18 @@ export default function LandingPagesPage(){
     return ()=>cancelAnimationFrame(frame);
   },[hydrated,data.gyms,data.campaigns,setSelectedGymId]);
 
-  function save(current:LandingPage){
-    updateData(d=>({...d,landing:{...d.landing,pages:d.landing.pages.some(p=>p.id===current.id)?d.landing.pages.map(p=>p.id===current.id?current:p):[current,...d.landing.pages]}}));
+  function save(current:LandingPage,previous?:LandingPage){
+    return saveData(d=>{
+      const existing=d.landing.pages.find(p=>p.id===current.id);
+      if(shared&&existing?.updatedAt!==previous?.updatedAt)throw new Error("Page changed");
+      return {...d,landing:{...d.landing,pages:existing?d.landing.pages.map(p=>p.id===current.id?current:p):[current,...d.landing.pages]}};
+    });
   }
   function begin(){
     setError("");setCreation({gymId:defaultGym,title:"",template:""});
   }
-  function create(){
-    if(!creation)return;
+  async function create(){
+    if(!creation||creating)return;
     const target=data.gyms.find(g=>g.id===creation.gymId&&g.status==="activo");
     const title=creation.title.trim();
     if(!target||!title){setError("Indica un título y un gimnasio activo.");return;}
@@ -104,10 +113,25 @@ export default function LandingPagesPage(){
       draft.config={...draft.config,serviceId:available?objective.serviceId:draft.config.serviceId,
         booking:{...draft.config.booking,serviceIds:available?[objective.serviceId]:[],from:objective.from,to:objective.to,weekdays:objective.weekdays}};
     }
-    const now=new Date().toISOString();save({id,gymId:target.id,state:"draft",draft,versions:[],createdAt:now,updatedAt:now});
-    setCreation(undefined);setTemplatePreview(undefined);setEditing(id);toast.success("Borrador creado");
+    const now=new Date().toISOString();setCreating(true);
+    try {
+      if(await save({id,gymId:target.id,state:"draft",draft,versions:[],createdAt:now,updatedAt:now})) {
+        setCreation(undefined);setTemplatePreview(undefined);setEditing(id);toast.success("Borrador creado");
+      }
+    } finally {setCreating(false);}
   }
-  function stateFor(p:LandingPage,state:PageState){save({...p,state,updatedAt:at});toast.success(pageStates[state]);}
+  async function stateFor(p:LandingPage,state:PageState){if(await save({...p,state,updatedAt:new Date().toISOString()},p))toast.success(labels[state]);}
+  async function importPage(source:LandingPage) {
+    setImporting(source.id);
+    try {
+      const prepared=await prepareLocalPage(source);
+      if(await saveData(current=>{
+        if(!canImport(current,prepared))throw new Error("La página o su enlace ya existen en el espacio compartido.");
+        return {...current,landing:{...current.landing,pages:[prepared,...current.landing.pages]}};
+      }))toast.success("Página incorporada al espacio compartido");
+    } catch (error) {toast.error(error instanceof Error?error.message:"No se pudo importar la página.");}
+    finally {setImporting("");}
+  }
   function rowActions(p:LandingPage){
     return <div className="flex flex-wrap items-center gap-1" aria-label={"Acciones de "+p.draft.title}>
       <Button size="sm" variant="outline" onClick={()=>setEditing(p.id)}>Editar</Button>
@@ -124,30 +148,31 @@ export default function LandingPagesPage(){
           <Button size="sm" variant="ghost" className="text-red-600 dark:text-red-300" onClick={()=>setConfirm(p)}>Eliminar página</Button>
         </div></details></div>;
   }
-  if(page&&gym)return <div className="page-enter"><LandingEditor key={page.id} page={page} gym={gym} data={data} save={save} close={()=>setEditing("")}/></div>;
+  if(page&&gym)return <div className="page-enter"><LandingEditor key={page.id} page={page} gym={gym} data={data} save={save} shared={shared} close={()=>setEditing("")}/></div>;
 
   return <div className="page-enter space-y-4">
-    <DemoHeader title="Landing pages" description="Crea páginas de captación por gimnasio y sigue sus formularios, reservas y conversiones."/>
+    <DemoHeader title="Landing pages" description="Crea páginas de captación por gimnasio y sigue sus formularios, reservas y conversiones." shared={shared}/>
     <div className="flex flex-wrap justify-between gap-3"><nav aria-label="Módulo de landing pages" className={toolbarClass}>{tabs.map(name=><Button size="sm" key={name}
       variant={tab===name?"default":"ghost"} onClick={()=>{setTab(name);if(name==="Rendimiento")setReport("");}}>{name}</Button>)}</nav>
-      <Button onClick={begin} disabled={!hydrated||!defaultGym}><Plus className="size-4"/>Nueva landing page</Button></div>
+      <div className={toolbarClass}>{shared&&<Button variant="outline" onClick={()=>setLocalPages(localPublications())}>Importar páginas de este navegador</Button>}
+      <Button onClick={begin} disabled={!hydrated||!defaultGym}><Plus className="size-4"/>Nueva landing page</Button></div></div>
     <div className="data-panel grid gap-3 p-3 sm:grid-cols-3 lg:grid-cols-5">
       <Field label="Gimnasio"><select className={fieldClass} value={selectedGymId} onChange={e=>{setSelectedGymId(e.target.value);setCampaign("");setService("");setReport("");}}><option value="all">Todos los gimnasios</option>{activeGyms.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></Field>
       {tab!=="Recursos"&&<><Field label="Campaña"><select className={fieldClass} value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">Todas</option>{data.campaigns.filter(c=>scoped(c.gymId)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
       <Field label="Servicio"><select className={fieldClass} value={service} onChange={e=>setService(e.target.value)}><option value="">Todos</option>{data.calendar.services.filter(s=>scoped(s.gymId)).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
       {tab==="Rendimiento"?<Field label="Página del informe"><select className={fieldClass} value={report} onChange={e=>setReport(e.target.value)}><option value="">Todas</option>{pages.map(p=><option key={p.id} value={p.id}>{p.draft.title}</option>)}</select></Field>:
-      <Field label="Estado"><select className={fieldClass} value={status} onChange={e=>setStatus(e.target.value)}><option value="">Todos</option>{Object.entries(pageStates).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></Field>}
+      <Field label="Estado"><select className={fieldClass} value={status} onChange={e=>setStatus(e.target.value)}><option value="">Todos</option>{Object.entries(labels).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></Field>}
       <Field label="Desde"><input className={fieldClass} type="date" value={since} onChange={e=>setSince(e.target.value)}/></Field></>}
     </div>
     {tab==="Páginas"&&<>
       <dl className="data-panel grid grid-cols-2 gap-3 p-4 sm:grid-cols-5">{summary.map(([label,value])=><div key={label} className="border-b pb-2"><dt className={`text-xs ${quiet}`}>{label}</dt><dd className="text-lg font-bold tabular-nums">{value}</dd></div>)}</dl>
-      <div className="flex flex-wrap items-center gap-2"><p className={`mr-auto text-sm ${quiet}`}>Cuadro de mando local · {pages.length} páginas</p>
+      <div className="flex flex-wrap items-center gap-2"><p className={`mr-auto text-sm ${quiet}`}>{pages.length} páginas</p>
         <Button size="sm" aria-pressed={view==="cards"} variant={view==="cards"?"secondary":"ghost"} onClick={()=>setView("cards")}><LayoutGrid className="size-4"/>Tarjetas</Button>
         <Button size="sm" aria-pressed={view==="table"} variant={view==="table"?"secondary":"ghost"} onClick={()=>setView("table")}><List className="size-4"/>Tabla</Button></div>
       {view==="cards"?<div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{pages.map((p,i)=>{
         const stats=landingMetrics(data,{pageId:p.id});const release=getPublished(p,at);
         return <article className="data-panel grid content-start gap-2 p-3" key={p.id}><PageThumbnail page={p} hot={i===0}/>
-          <div className="flex flex-wrap items-center gap-2"><h2 className="mr-auto font-bold">{p.draft.title}</h2><Badge>{pageStates[p.state]}</Badge></div>
+          <div className="flex flex-wrap items-center gap-2"><h2 className="mr-auto font-bold">{p.draft.title}</h2><Badge>{labels[p.state]}</Badge></div>
           <p className={`text-xs ${quiet}`}>{data.gyms.find(g=>g.id===p.gymId)?.name} · {data.calendar.services.find(s=>s.id===p.draft.config.serviceId)?.name??"Sin servicio"} · {data.campaigns.filter(c=>p.draft.config.campaignIds.includes(c.id)).map(c=>c.name).join(", ")||"Sin campaña"}</p>
           {release?<Link className="flex items-center gap-1 break-all text-xs text-[var(--brand)] underline" href={pagePath(data,p,at)}><ExternalLink className="size-3 shrink-0"/>{pagePath(data,p,at)}</Link>:
             <p className={`break-all text-xs ${quiet}`}>{pagePath(data,p,at)}</p>}
@@ -160,14 +185,25 @@ export default function LandingPagesPage(){
           <td className="p-3">{data.gyms.find(g=>g.id===p.gymId)?.name}<br/>{data.calendar.services.find(x=>x.id===p.draft.config.serviceId)?.name??"—"}</td>
           <td className="p-3">{data.campaigns.filter(c=>p.draft.config.campaignIds.includes(c.id)).map(c=>c.name).join(", ")||"—"}</td>
           <td className="p-3">{getPublished(p,at)?<Link href={pagePath(data,p,at)} className="underline">{pagePath(data,p,at)}</Link>:pagePath(data,p,at)}</td>
-          <td className="p-3"><Badge>{pageStates[p.state]}</Badge></td><td className="p-3">{p.createdAt.slice(0,10)}<br/>{p.updatedAt.slice(0,10)}</td>
+          <td className="p-3"><Badge>{labels[p.state]}</Badge></td><td className="p-3">{p.createdAt.slice(0,10)}<br/>{p.updatedAt.slice(0,10)}</td>
           <td className="p-3">{s.visits} · {s.contacts} · {display(s.visitRate)}</td><td className="p-3">{rowActions(p)}</td></tr>;})}</tbody></table></div>}
       {!pages.length&&<p className="data-panel p-4">No hay páginas con estos filtros.</p>}
     </>}
     {tab==="Rendimiento"&&<LandingReport data={data} filters={filters}/>}
-    {tab==="Recursos"&&<MediaLibrary key={defaultGym} data={data} gymId={defaultGym} update={updateData}/>}
+    {tab==="Recursos"&&<MediaLibrary key={defaultGym} data={data} gymId={defaultGym} update={updateData} shared={shared}/>}
     {tab==="Probar captación"&&<CaptureSimulator data={data} pages={pages} update={updateData}/>}
     {share&&<SharePage data={data} page={share} close={()=>setShare(undefined)}/>}
+    {localPages&&<Dialog open onOpenChange={open=>{if(!open&&!importing)setLocalPages(undefined);}}><DialogContent>
+      <DialogTitle>Importar publicaciones locales</DialogTitle>
+      <DialogDescription>Elige qué páginas publicadas o programadas de este navegador quieres incorporar al espacio compartido.</DialogDescription>
+      {localPages.length===0&&<p>No hay publicaciones locales para importar.</p>}
+      {localPages.map(source=><div key={source.id} className="flex items-center justify-between gap-3 border-t py-2">
+        <div><strong>{source.draft.title}</strong>{!canImport(data,source)&&<p className={quiet}>El enlace ya existe o el gimnasio no está en el espacio compartido.</p>}</div>
+        <Button size="sm" disabled={Boolean(importing)||!canImport(data,source)} onClick={()=>void importPage(source)}>
+          {importing===source.id?"Importando…":"Importar"}
+        </Button>
+      </div>)}
+    </DialogContent></Dialog>}
     {preview&&previewGym&&<Dialog open onOpenChange={open=>{if(!open)setPreview(undefined);}}><DialogContent className="max-w-5xl">
       <DialogTitle>Vista previa de {preview.draft.title}</DialogTitle><DialogDescription>El formulario se puede probar sin registrar contactos.</DialogDescription>
       <div className="mt-4"><LandingRenderer data={data} gym={previewGym} content={preview.draft}/></div></DialogContent></Dialog>}
@@ -188,12 +224,12 @@ export default function LandingPagesPage(){
         </div>}
         {templatePreview&&previewGym&&<div className="max-h-80 overflow-y-auto rounded-lg border" inert><LandingRenderer data={data} gym={previewGym} content={templatePreview.content} device="mobile"/></div>}
         {error&&<p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
-        <Button type="submit" className="justify-self-end">Crear borrador</Button>
+        <Button type="submit" className="justify-self-end" disabled={creating}>Crear borrador</Button>
       </form></DialogContent></Dialog>}
     {confirm&&<Dialog open onOpenChange={open=>{if(!open)setConfirm(undefined);}}><DialogContent><DialogTitle>Eliminar {confirm.draft.title}</DialogTitle>
-      <DialogDescription>Se quitarán la página y sus versiones de este navegador. Los contactos y los envíos registrados conservarán su historial.</DialogDescription>
-      <div className="mt-3 flex justify-end gap-2"><Button variant="outline" onClick={()=>setConfirm(undefined)}>Cancelar</Button><Button variant="danger" onClick={()=>{
-        updateData(d=>({...d,landing:{...d.landing,pages:d.landing.pages.filter(p=>p.id!==confirm.id)}}));setConfirm(undefined);toast.success("Página eliminada");
+      <DialogDescription>Se quitarán la página y sus versiones. Los contactos y los envíos registrados conservarán su historial.</DialogDescription>
+      <div className="mt-3 flex justify-end gap-2"><Button variant="outline" onClick={()=>setConfirm(undefined)}>Cancelar</Button><Button variant="danger" onClick={async ()=>{
+        if(await saveData(d=>({...d,landing:{...d.landing,pages:d.landing.pages.filter(p=>p.id!==confirm.id)}}))){setConfirm(undefined);toast.success("Página eliminada");}
       }}>Eliminar definitivamente</Button></div></DialogContent></Dialog>}
   </div>;
 }

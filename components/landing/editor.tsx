@@ -10,6 +10,8 @@ import { asInstant } from "@/lib/calendar/time";
 import { uid } from "@/lib/crm";
 import { gymReference,newBlock } from "@/lib/landing/templates";
 import { pagePath,publishPage,variantContent } from "@/lib/landing/content";
+import { shareMedia } from "@/lib/landing/share-media";
+import { isLiveForm } from "@/lib/shared/public-landing";
 import { blockTypes,pageStates,type BlockType,type Device,type LandingBlock,type LandingContent,type LandingPage } from "@/lib/landing/model";
 import type { AppData,Gym } from "@/lib/types";
 import { LandingRenderer } from "./renderer";
@@ -23,7 +25,7 @@ const commercial=new Set<BlockType>(["hero","services","pricing","promotion","ct
 const layout=new Set<BlockType>(["header","footer","line","space","columns","text","image","video"]);
 const paletteOptions=Object.entries(blockTypes) as Array<[BlockType,string]>;
 type DraftHistory={past:LandingContent[];current:LandingContent;future:LandingContent[]};
-type Props={data:AppData;gym:Gym;page:LandingPage;save:(page:LandingPage)=>void;close:()=>void};
+type Props={data:AppData;gym:Gym;page:LandingPage;save:(page:LandingPage,previous:LandingPage)=>Promise<boolean>;close:()=>void;shared:boolean};
 
 function PreviewFrame({device,children}:{device:Device;children:ReactNode}){
   const outer=useRef<HTMLDivElement>(null),inner=useRef<HTMLDivElement>(null);
@@ -46,7 +48,7 @@ function PreviewFrame({device,children}:{device:Device;children:ReactNode}){
   </div>;
 }
 
-export function LandingEditor({data,gym,page,save,close}:Props) {
+export function LandingEditor({data,gym,page,save,close,shared}:Props) {
   const [history,setHistory]=useState<DraftHistory>({past:[],current:page.draft,future:[]});
   const [selected,setSelected]=useState(page.draft.blocks.find(b=>b.type==="hero")?.id??"");
   const [inspector,setInspector]=useState("block");
@@ -60,6 +62,8 @@ export function LandingEditor({data,gym,page,save,close}:Props) {
   const [schedule,setSchedule]=useState("");
   const [errors,setErrors]=useState<string[]>([]);
   const [saved,setSaved]=useState(page.draft);
+  const [base,setBase]=useState(page);
+  const [saving,setSaving]=useState(false);
   const content=history.current;
   const block=content.blocks.find(b=>b.id===selected);
   const persisted=content===saved;
@@ -88,16 +92,30 @@ export function LandingEditor({data,gym,page,save,close}:Props) {
     const kind=event.dataTransfer.getData("application/fitgrowth-palette") as BlockType;
     if(id)move(id,position);else if(Object.hasOwn(blockTypes,kind)&&content.blocks.length<60)add(kind,position);
   }
-  function persist(){
-    save({...page,draft:content,updatedAt:new Date().toISOString()});setSaved(content);toast.success("Borrador guardado");
+  async function persist(){
+    setSaving(true);
+    try {
+      const draft=shared?await shareMedia(gym.id,content):content;
+      const updated={...base,draft,updatedAt:new Date().toISOString()};
+      if(await save(updated,base)){setBase(updated);setSaved(content);toast.success("Borrador guardado");}
+    } catch (error) {toast.error(error instanceof Error?error.message:"No se pudo guardar el borrador.");}
+    finally {setSaving(false);}
   }
-  function release(){
+  async function release(){
     const at=new Date().toISOString(),zone=data.calendar.settings.find(s=>s.gymId===gym.id)?.timeZone;
     const scheduled=schedule?asInstant(schedule,zone):undefined;
     if(schedule&&!scheduled){setErrors(["Indica una fecha válida en la zona horaria del gimnasio."]);return;}
-    const result=publishPage(data,{...page,draft:content},at,scheduled);
-    if(result.errors.length){setErrors(result.errors);return;}
-    save(result.page);setSaved(content);setPublish(false);setErrors([]);toast.success(scheduled?"Publicación programada en demo":"Versión publicada en demo");
+    setSaving(true);
+    try {
+      const draft=shared?await shareMedia(gym.id,content):content;
+      const result=publishPage(data,{...base,draft},at,scheduled);
+      if(result.errors.length){setErrors(result.errors);return;}
+      if(await save(result.page,base)){
+        setBase(result.page);setSaved(content);setPublish(false);setErrors([]);
+        toast.success(scheduled?"Publicación programada":"Versión publicada");
+      }
+    } catch (error) {setErrors([error instanceof Error?error.message:"No se pudo publicar la página."]);}
+    finally {setSaving(false);}
   }
   const visiblePalette=paletteOptions.filter(([type,name])=>name.toLowerCase().includes(query.toLowerCase())&&
     (!category||(category==="commercial"?commercial.has(type):category==="layout"?layout.has(type):!commercial.has(type)&&!layout.has(type))));
@@ -107,13 +125,16 @@ export function LandingEditor({data,gym,page,save,close}:Props) {
     <div className="data-panel flex flex-wrap items-center gap-2 p-3">
       <Button variant="ghost" size="icon" aria-label="Volver a páginas" onClick={()=>{if(persisted||window.confirm("¿Salir sin guardar los cambios del borrador?"))close();}}><ArrowLeft className="size-4"/></Button>
       <div className="mr-auto min-w-36"><h2 className="font-bold">{content.title||"Página sin título"}</h2><p className={`text-xs ${quiet}`}>{gym.name} · {persisted?"Guardado":"Cambios sin guardar"}</p></div>
-      <Badge>{pageStates[page.state]}</Badge><Button variant="ghost" size="icon" aria-label="Deshacer" disabled={!history.past.length} onClick={undo}><Undo2 className="size-4"/></Button>
+      <Badge>{shared&&page.state==="published"?"Publicada":shared&&page.state==="scheduled"?"Programada":pageStates[page.state]}</Badge><Button variant="ghost" size="icon" aria-label="Deshacer" disabled={!history.past.length} onClick={undo}><Undo2 className="size-4"/></Button>
       <Button variant="ghost" size="icon" aria-label="Rehacer" disabled={!history.future.length} onClick={redo}><Redo2 className="size-4"/></Button>
-      <Button variant="outline" size="sm" onClick={persist}>Guardar borrador</Button>
+      <Button variant="outline" size="sm" onClick={persist} disabled={saving||page.updatedAt!==base.updatedAt}>Guardar borrador</Button>
       <Button variant="outline" size="sm" onClick={()=>setPreview(true)}><Eye className="size-4"/>Vista previa</Button>
       <Button variant="outline" size="sm" onClick={()=>setVersions(true)}><History className="size-4"/>Versiones</Button>
-      <Button size="sm" onClick={()=>{setErrors([]);setPublish(true);}}>Publicar</Button>
+      <Button size="sm" disabled={saving||page.updatedAt!==base.updatedAt} onClick={()=>{setErrors([]);setPublish(true);}}>Publicar</Button>
     </div>
+    {page.updatedAt!==base.updatedAt&&<div role="status" className="flex items-center gap-3 p-3 text-sm">La página se actualizó en otra sesión.
+      <Button size="sm" variant="outline" disabled={saving} onClick={()=>{setBase(page);setSaved(page.draft);if(persisted)setHistory({past:[],current:page.draft,future:[]});}}>Cargar la última versión</Button>
+    </div>}
     {stale&&<p role="status" className="rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-sm">Han cambiado tarifas u horarios del gimnasio. Revisa los bloques personalizados antes de publicar.</p>}
     <div className="grid gap-3 xl:grid-cols-[200px_minmax(0,1fr)_300px]">
       <aside className="data-panel min-w-0 p-3" aria-label="Biblioteca y estructura">
@@ -156,11 +177,12 @@ export function LandingEditor({data,gym,page,save,close}:Props) {
     <Dialog open={preview} onOpenChange={setPreview}><DialogContent className="max-w-[1200px]"><DialogTitle>Vista previa del borrador</DialogTitle><DialogDescription>Los envíos de prueba quedan en esta vista.</DialogDescription>
       <div className="mt-4"><PreviewFrame device={device}><LandingRenderer data={data} gym={gym} content={variantContent(content,variant)} device={device}/></PreviewFrame></div>
     </DialogContent></Dialog>
-    <Dialog open={publish} onOpenChange={setPublish}><DialogContent className="max-w-lg"><DialogTitle>Publicar versión de demostración</DialogTitle>
+    <Dialog open={publish} onOpenChange={setPublish}><DialogContent className="max-w-lg"><DialogTitle>{shared?"Publicar página":"Publicar versión de demostración"}</DialogTitle>
+      {shared&&<p className="text-sm">{isLiveForm(content.form)&&(!content.experiment?.b.form||isLiveForm(content.experiment.b.form))?"El formulario admitirá datos de contacto y guardará los envíos en el CRM compartido.":"El enlace será público. Para aceptar datos reales, completa el aviso, el propósito, la versión y la URL HTTPS de la política en el formulario."}</p>}
       <DialogDescription>La publicación personalizada se guarda en este navegador. Los ejemplos incluidos en la aplicación están disponibles desde otros dispositivos.</DialogDescription>
       <div className="mt-4 grid gap-3"><Field label="Programar publicación local (opcional)"><input type="datetime-local" value={schedule} className={fieldClass} onChange={e=>setSchedule(e.target.value)}/></Field>
         {errors.length>0&&<ul role="alert" className="list-disc space-y-1 pl-4 text-sm text-red-600 dark:text-red-300">{errors.map(e=><li key={e}>{e}</li>)}</ul>}
-        <Button onClick={release}>{schedule?"Programar versión":"Publicar versión"}</Button>{["published","scheduled"].includes(page.state)&&<Link className="text-sm text-[var(--brand)] underline" href={pagePath(data,page,new Date().toISOString())}>Abrir enlace guardado</Link>}</div>
+        <Button onClick={release} disabled={saving||page.updatedAt!==base.updatedAt}>{schedule?"Programar versión":"Publicar versión"}</Button>{["published","scheduled"].includes(page.state)&&<Link className="text-sm text-[var(--brand)] underline" href={pagePath(data,page,new Date().toISOString())}>Abrir enlace guardado</Link>}</div>
     </DialogContent></Dialog>
     <Dialog open={versions} onOpenChange={setVersions}><DialogContent><DialogTitle>Historial de versiones</DialogTitle><DialogDescription>Restaurar una versión abre una copia como borrador.</DialogDescription>
       <ul className="mt-4 divide-y">{page.versions.map(v=><li key={v.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><strong>Versión {v.number} {page.publishedId===v.id?"· seleccionada para publicación":""}</strong>

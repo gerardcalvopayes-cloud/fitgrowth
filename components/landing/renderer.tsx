@@ -4,15 +4,17 @@ import { ArrowRight,CalendarDays,ChevronLeft,ChevronRight,Clock3,Dumbbell,MapPin
 import { BookingWizard } from "@/components/calendar/reservation";
 import { safeLink,safeVideo,palette } from "@/lib/landing/content";
 import type { CampaignAttribution,Device,LandingBlock,LandingContent,FormSubmission } from "@/lib/landing/model";
-import type { AppData,Gym } from "@/lib/types";
+import type { AppData } from "@/lib/types";
+import type { LandingCatalog,LandingGym } from "@/lib/shared/public-landing";
 import { AssetImage } from "./asset-image";
 import { CaptureForm,type CaptureAction } from "./lead-form";
 import "./landing.css";
 
 const weekdays=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
 export type LandingUpdate=(update:(state:AppData)=>AppData)=>void;
-type Props={data:AppData;gym:Gym;content:LandingContent;device?:Device;select?:(id:string)=>void;selected?:string;
-  onStart?:()=>void;onSubmit?:CaptureAction;onComplete?:(submission:FormSubmission)=>void;attribution?:CampaignAttribution;update?:LandingUpdate};
+type Props={data:LandingCatalog;gym:LandingGym;content:LandingContent;device?:Device;select?:(id:string)=>void;selected?:string;
+  onStart?:()=>void;onSubmit?:CaptureAction;onComplete?:(submission:FormSubmission)=>void;attribution?:CampaignAttribution;live?:boolean;sharedPublic?:boolean}
+  & ({data:AppData;update:LandingUpdate}|{update?:undefined});
 const linkButton=(label:string,link:string,secondary=false)=>label&&safeLink(link)?<a href={safeLink(link)} className={"lp-button"+(secondary?" secondary":"")}>{label}<ArrowRight size={16} aria-hidden /></a>:null;
 
 function Gallery({gymId,items}:{gymId:string;items:LandingBlock["items"]}){
@@ -29,7 +31,7 @@ function Gallery({gymId,items}:{gymId:string;items:LandingBlock["items"]}){
 }
 
 function PublicBlock({block:b,props,leadId,onCapture,anchor}:{block:LandingBlock;props:Props;leadId?:string;onCapture:(s:FormSubmission)=>void;anchor?:string}) {
-  const { data,gym,content,attribution,update }=props;
+  const { data,gym,content,attribution }=props;
   const config=data.calendar.settings.find(s=>s.gymId===gym.id);
   const services=data.calendar.services.filter(s=>s.gymId===gym.id&&s.active);
   const currency=config?.currency??"EUR";
@@ -64,11 +66,11 @@ function PublicBlock({block:b,props,leadId,onCapture,anchor}:{block:LandingBlock
     }
     case "testimonials":body=<>{introduction()}{entries(b.items,"Testimonio ficticio de demostración")}</>;break;
     case "faq":body=<>{introduction()}{b.items.map((item,i)=><details key={i} className="lp-faq"><summary>{item.title}</summary><p>{item.text}</p></details>)}</>;break;
-    case "form":body=<div className="lp-form-layout"><div><h2>{b.title||content.form.title}</h2>{b.text&&<p>{b.text}</p>}<p className="lp-caption">Usa un correo terminado en .invalid, .example o .test. Los envíos se guardan en este navegador.</p></div>
-      <CaptureForm key={content.form.id} content={content} services={services} onStart={props.onStart} onSubmit={props.onSubmit} onComplete={onCapture} attribution={attribution}/></div>;break;
+    case "form":body=<div className="lp-form-layout"><div><h2>{b.title||content.form.title}</h2>{b.text&&<p>{b.text}</p>}{!props.live&&<p className="lp-caption">Usa un correo terminado en .invalid, .example o .test.</p>}</div>
+      <CaptureForm key={content.form.id} content={content} services={services} onStart={props.onStart} onSubmit={props.onSubmit} onComplete={onCapture} attribution={attribution} live={props.live}/></div>;break;
     case "booking":body=<>{introduction()}<div className="lp-booker">
-      {update?<BookingWizard key={b.id+":"+(leadId??"")} data={data} update={update} gymId={gym.id} leadId={leadId} source="Landing page" publicPortal attribution={attribution} scope={content.config.booking}/>:
-      <p className="lp-caption"><CalendarDays size={18} aria-hidden /> El selector de servicio, fecha y horario estará disponible en la página publicada.</p>}</div></>;break;
+      {props.update?<BookingWizard key={b.id+":"+(leadId??"")} data={props.data} update={props.update} gymId={gym.id} leadId={leadId} source="Landing page" publicPortal attribution={attribution} scope={content.config.booking}/>:
+      <p className="lp-caption"><CalendarDays size={18} aria-hidden /> {props.sharedPublic?"Contacta con el gimnasio o envía el formulario para solicitar un horario.":"El selector de servicio, fecha y horario estará disponible en la página publicada."}</p>}</div></>;break;
     case "location":body=<>{introduction()}{b.synced?<div className="lp-location"><p><MapPin size={18} aria-hidden />{gym.address}</p>
       <p><Clock3 size={18} aria-hidden />{config?.hours.map((h,i)=><span key={i}>{weekdays[h.day]} {h.open}–{h.close}</span>)}</p>
       <p><a href={"tel:"+gym.phone.replace(/\s/g,"")}>{gym.phone}</a><a href={"mailto:"+gym.email}>{gym.email}</a></p></div>:entries(b.items)}
@@ -96,7 +98,7 @@ export function LandingRenderer(props:Props) {
   const style={"--lp-brand":palette(content.theme.brand,"#3b5960"),"--lp-bg":palette(content.theme.background,"#fbfaf6"),
     "--lp-text":palette(content.theme.text,"#172425")} as CSSProperties;
   return <div className="lp-container" data-device={device} style={style}><div className="lp-root" id="inicio" data-preset={content.theme.preset} data-font={content.theme.titleFont}>
-    {!select&&<p className="lp-disclosure">Demostración FitGrowth · {gym.name}</p>}
+    {!select&&!props.live&&<p className="lp-disclosure">Demostración FitGrowth · {gym.name}</p>}
     {content.blocks.map(b=>{
       if(!select&&(b.hidden||(device&&!b.devices.includes(device))))return null;
       const key=b.type==="form"?"captacion":b.type==="booking"?"reservas":b.type==="location"?"ubicacion":undefined;

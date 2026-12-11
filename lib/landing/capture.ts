@@ -21,7 +21,7 @@ export function recordVisit(data:AppData,attribution:CampaignAttribution,at:stri
   return {...data,landing:{...data.landing,visits:[{id,at,attribution,kind},...data.landing.visits]}};
 }
 
-type SubmitInput={id:string; at:string; attribution:CampaignAttribution; values:Record<string,FormValue>; marketing:boolean};
+type SubmitInput={id:string; at:string; attribution:CampaignAttribution; values:Record<string,FormValue>; marketing:boolean; live?:boolean};
 export function submitForm(data:AppData,input:SubmitInput):{data:AppData; submission?:FormSubmission; error?:string} {
   const {at,attribution,values}=input;
   const prior=data.landing.submissions.find(s=>s.id===input.id&&s.attribution.pageId===attribution.pageId&&s.attribution.gymId===attribution.gymId);
@@ -32,7 +32,7 @@ export function submitForm(data:AppData,input:SubmitInput):{data:AppData; submis
   const content=variantContent(version.content,attribution.variant);
   if(content.form.id!==attribution.formId||formProblems(content.form).length||!data.gyms.some(g=>g.id===page.gymId&&g.status==="activo")) return {data,error:"La configuración del formulario no está disponible."};
   const services=data.calendar.services.filter(s=>s.gymId===page.gymId&&s.active);
-  const errors=checkFields(content.form,values,services.map(s=>s.id));
+  const errors=checkFields(content.form,values,services.map(s=>s.id),undefined,input.live);
   if(Object.keys(errors).length)return {data,error:Object.values(errors)[0]};
   if(attribution.campaignId&&!content.config.campaignIds.includes(attribution.campaignId))return {data,error:"La campaña no pertenece a esta página."};
   const fields=visibleFields(content.form,values);

@@ -71,7 +71,7 @@ export function defaultForm(id:string,gym:Gym,multi=false,trial=false):LeadForm 
       newField(id+":phone","phone","Teléfono ficticio","phone","phone",multi?2:0,false),
       newField(id+":service","service","Servicio de interés","service","serviceInterest"),
       newField(id+":schedule","schedule","Horario preferido","schedule","preferredSchedule",multi?1:0,false)],
-    privacy:{text:"Ejemplo de aviso pendiente de revisión legal. Usa únicamente información ficticia. Esta demostración guarda el envío en este navegador.",url:"",controller:gym.name,purpose:"Atender la solicitud de demostración",version:"demo-1"},
+    privacy:{text:"Aviso de demostración. Usa únicamente información ficticia.",url:"",controller:gym.name,purpose:"Atender la solicitud de demostración",version:"demo-1"},
     channel:"email",marketing:"Acepto recibir comunicaciones comerciales simuladas (opcional)."};
 }
 export function initialContent(data:AppData,gym:Gym,id:string,title:string,preset:LandingTheme["preset"]="neutral"):LandingContent {

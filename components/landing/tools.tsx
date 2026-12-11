@@ -48,7 +48,7 @@ export function SharePage({data,page,close}:{data:AppData;page:LandingPage;close
   </DialogContent></Dialog>;
 }
 
-export function MediaLibrary({data,gymId,update}:{data:AppData;gymId:string;update:LandingUpdate}){
+export function MediaLibrary({data,gymId,update,shared=false}:{data:AppData;gymId:string;update:LandingUpdate;shared?:boolean}){
   const [query,setQuery]=useState("");const [category,setCategory]=useState("");
   const [selected,setSelected]=useState<MediaAsset>();const [open,setOpen]=useState(false);const [error,setError]=useState("");const [busy,setBusy]=useState(false);
   const categories:Record<MediaAsset["category"],string>={logo:"Logotipos",facilities:"Instalaciones",trainers:"Entrenadores",promotion:"Promociones",video:"Vídeos"};
@@ -57,7 +57,7 @@ export function MediaLibrary({data,gymId,update}:{data:AppData;gymId:string;upda
     setBusy(true);setError("");
     try{
       const id=uid("media"),kind=String(form.get("category")) as MediaAsset["category"],file=form.get("image");
-      const url=kind==="video"?safeVideo(String(form.get("url")??"")):file instanceof File&&file.size?await uploadImage(gymId,id,file):"";
+      const url=kind==="video"?safeVideo(String(form.get("url")??"")):file instanceof File&&file.size?await uploadImage(gymId,id,file,shared):"";
       if(!url)throw Error(kind==="video"?"Solo se admiten enlaces de YouTube o Vimeo.":"Selecciona una imagen compatible.");
       const asset={id,gymId,category:kind,name:String(form.get("name")).trim(),alt:String(form.get("alt")).trim(),url};
       update(d=>({...d,landing:{...d.landing,media:[asset,...d.landing.media]}}));setOpen(false);toast.success("Recurso añadido");
