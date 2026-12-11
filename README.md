@@ -30,9 +30,9 @@ Las modificaciones se conservan en este navegador. Los recordatorios avanzan med
 
 ## Landing pages y CRM compartidos
 
-1. Conecta PostgreSQL al proyecto de Vercel. Usa la cadena de conexión con TLS como variable de servidor `DATABASE_URL`.
+1. Conecta PostgreSQL al proyecto de Vercel. Usa la cadena de conexión con TLS como variable de servidor `DATABASE_URL` o usa `POSTGRES_URL` si la añade la integración de Neon.
 2. Configura `FITGROWTH_ACCESS_KEY` con un código aleatorio de al menos 32 caracteres y compártelo con el equipo mediante un gestor de contraseñas. El acceso es de equipo para una sola agencia. Cambiar el código invalida las sesiones existentes.
-3. Configura `FITGROWTH_SHARED=1` y vuelve a desplegar. La primera conexión crea las tablas `fitgrowth_workspace`, `fitgrowth_request_limits` y `fitgrowth_landing_media`. La conexión inicial necesita permisos para crear esas tablas.
+3. Vuelve a desplegar. Con la conexión y el código de acceso configurados se activa el espacio compartido. Puedes forzar el modo de demostración con `FITGROWTH_SHARED=0`. La primera conexión crea las tablas `fitgrowth_workspace`, `fitgrowth_request_limits` y `fitgrowth_landing_media` y necesita permisos para crearlas.
 4. En **Landing pages**, crea o importa una publicación desde **Importar páginas de este navegador**. La importación conserva las versiones y los enlaces de páginas cuyo gimnasio existe en el espacio. Comprueba el enlace público en otra ventana. Los contactos históricos locales permanecen en la demo.
 5. Para aceptar datos reales, edita el aviso, responsable, finalidad, versión y URL HTTPS de la política en el formulario. Sustituye el texto de consentimiento comercial de la plantilla y revisa también el formulario alternativo si habilitas una prueba A/B. Las plantillas de demostración aceptan datos ficticios.
 

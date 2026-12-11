@@ -1,13 +1,14 @@
 import postgres from "postgres";
 import { createDemoData } from "../mock-data";
 import type { AppData } from "../types";
+import { databaseConnectionString } from "./config";
 
 type Snapshot = { revision: number; data: AppData };
 let connection: ReturnType<typeof postgres> | undefined;
 let initialized: Promise<void> | undefined;
 
 async function database() {
-  const url = process.env.DATABASE_URL;
+  const url = databaseConnectionString();
   if (!url) throw new Error("DATABASE_URL is missing");
   const sql = connection ??= postgres(url, { max: 3, prepare: false, connect_timeout: 8, idle_timeout: 20 });
   initialized ??= sql.begin(async tx => {
