@@ -34,7 +34,10 @@ export function submitForm(data:AppData,input:SubmitInput):{data:AppData; submis
   const services=data.calendar.services.filter(s=>s.gymId===page.gymId&&s.active);
   const errors=checkFields(content.form,values,services.map(s=>s.id),undefined,input.live);
   if(Object.keys(errors).length)return {data,error:Object.values(errors)[0]};
-  if(attribution.campaignId&&!content.config.campaignIds.includes(attribution.campaignId))return {data,error:"La campaña no pertenece a esta página."};
+  if(attribution.campaignId&&!content.config.campaignIds.includes(attribution.campaignId)&&
+    !data.campaigns.some(c=>c.id===attribution.campaignId&&c.gymId===page.gymId&&(c.marketing?.landingId===page.id||
+      data.marketing?.ads.some(ad=>ad.id===attribution.adId&&ad.adSetId===attribution.adSetId&&ad.campaignId===c.id&&ad.gymId===page.gymId&&ad.landingId===page.id))))
+    return {data,error:"La campaña no pertenece a esta página."};
   const fields=visibleFields(content.form,values);
   const clean=Object.fromEntries(fields.filter(f=>values[f.id]!==undefined).map(f=>[f.id,typeof values[f.id]==="string"?String(values[f.id]).trim():values[f.id]]));
   const mapped=(key:string)=>String(clean[fields.find(f=>f.crm===key)?.id??""]??"").trim();

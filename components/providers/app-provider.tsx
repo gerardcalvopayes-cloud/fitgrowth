@@ -9,6 +9,7 @@ import { reconcileFollowUps } from "@/lib/messaging";
 import { routeAppChanges } from "@/lib/automations/events";
 import { withCalendar } from "@/lib/calendar/seed";
 import { reconcileReminders } from "@/lib/calendar/reminders";
+import { renewApprovals } from "@/lib/marketing/workflows";
 import type { AppData, Gym } from "@/lib/types";
 import { WorkspaceAccess } from "./workspace-access";
 
@@ -77,7 +78,7 @@ export function AppProvider({ children, shared }: { children: React.ReactNode; s
     const apply = (before: AppData) => {
       const next = updater(before);
       if (next === before) return before;
-      const routed = reconcileFollowUps(routeAppChanges(before, next, at), at);
+      const routed = reconcileFollowUps(routeAppChanges(before, renewApprovals(before, next, at), at), at);
       return routed.bookings !== before.bookings || routed.calendar.settings !== before.calendar.settings ? reconcileReminders(routed) : routed;
     };
     if (!shared) { replace(apply(current.current)); return Promise.resolve(true); }

@@ -7,6 +7,7 @@ import { withLanding } from "./landing/templates";
 import { emptyLanding } from "./landing/model";
 import { defaultStagesForGym, legacyStageKey, scoreContact } from "./crm";
 import type { AppData, Consent, Lead, LeadStage } from "./types";
+import { withMarketing } from "./marketing/seed";
 
 const KEY = "fitgrowth_demo_v1";
 
@@ -30,9 +31,9 @@ export function migrate(input: LegacyData): AppData {
 export const appStorage = {
   load(): AppData {
     if (typeof window === "undefined") return createDemoData();
-    try { const raw = localStorage.getItem(KEY); return raw ? migrate(JSON.parse(raw) as LegacyData) : createDemoData(); }
-    catch { return createDemoData(); }
+    try { const raw = localStorage.getItem(KEY); return withMarketing(raw ? migrate(JSON.parse(raw) as LegacyData) : createDemoData()); }
+    catch { return withMarketing(createDemoData()); }
   },
   save(data: AppData) { if (typeof window !== "undefined") localStorage.setItem(KEY, JSON.stringify(data)); },
-  reset() { const data = createDemoData(); if (typeof window !== "undefined") localStorage.setItem(KEY, JSON.stringify(data)); return data; },
+  reset() { const data = withMarketing(createDemoData()); if (typeof window !== "undefined") localStorage.setItem(KEY, JSON.stringify(data)); return data; },
 };

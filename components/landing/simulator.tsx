@@ -11,12 +11,13 @@ import { changeBooking } from "@/lib/calendar/operations";
 import { attributionFor,variantContent } from "@/lib/landing/content";
 import { recordVisit,submitForm } from "@/lib/landing/capture";
 import { mergeCapture,sandboxFor,simulateReply,simulateSignup } from "@/lib/landing/simulator";
-import type { AppData } from "@/lib/types";
+import type { AppData,Campaign } from "@/lib/types";
+import { campaignUrl,planFor } from "@/lib/marketing/campaigns";
 import type { CampaignAttribution,LandingPage,FormSubmission } from "@/lib/landing/model";
 import { fieldClass } from "./page-settings";
 import { LandingRenderer,type LandingUpdate } from "./renderer";
 
-export function CaptureSimulator({data,pages,update}:{data:AppData;pages:LandingPage[];update:LandingUpdate}){
+export function CaptureSimulator({data,pages,update,campaign,allowSave=true}:{data:AppData;pages:LandingPage[];update:LandingUpdate;campaign?:Campaign;allowSave?:boolean}){
   const [pageId,setPageId]=useState(pages[0]?.id??"");
   const [source,setSource]=useState("instagram");
   const [session,setSession]=useState<(ReturnType<typeof sandboxFor>&{attribution:CampaignAttribution;at:string})>();
@@ -37,14 +38,20 @@ export function CaptureSimulator({data,pages,update}:{data:AppData;pages:Landing
   });
   function start(){
     const page=pages.find(p=>p.id===pageId);if(!page)return;
-    const at=new Date().toISOString(),isolated=sandboxFor(data,page,at);
-    const attribution=attributionFor(isolated.page,isolated.version,uid("sim"),"/simulacion",new URLSearchParams({utm_source:source,utm_medium:"paid_social"}),at,isolated.state);
+    const at=new Date().toISOString();
+    const plan=campaign&&planFor(campaign);
+    const adjusted=plan?.automationId?{...page,draft:{...page.draft,config:{...page.draft.config,automationId:plan.automationId}}}:page;
+    const isolated=sandboxFor(data,adjusted,at);
+    const query=new URLSearchParams(campaign?(campaignUrl(data,campaign,at).split("?")[1]??""):"");
+    if(!query.has("utm_source")){query.set("utm_source",source);query.set("utm_medium","paid_social");}
+    if(campaign)query.set("utm_id",campaign.id);
+    const attribution=attributionFor(isolated.page,isolated.version,uid("sim"),"/simulacion",query,at,isolated.state);
     setSubmission(undefined);setSaved(false);setSession({...isolated,attribution,at,state:recordVisit(isolated.state,attribution,at)});
   }
   return <section className="space-y-4"><div className="data-panel p-4"><h2 className="text-xl font-bold">Probar captación</h2>
-    <p className={`mt-1 text-sm ${quiet}`}>Cada recorrido usa una copia de demostración. Guarda explícitamente el resultado para incorporarlo al CRM.</p>
+    <p className={`mt-1 text-sm ${quiet}`}>{allowSave?"Cada recorrido usa una copia de demostración. Guarda explícitamente el resultado para incorporarlo al CRM.":"Cada recorrido usa una copia de demostración aislada del CRM compartido."}</p>
     <div className="mt-4 flex flex-wrap items-end gap-3"><Field label="Página"><select className={fieldClass} value={pageId} onChange={e=>setPageId(e.target.value)}><option value="">Seleccionar</option>{pages.map(p=><option key={p.id} value={p.id}>{p.draft.title}</option>)}</select></Field>
-      <Field label="Origen simulado"><select className={fieldClass} value={source} onChange={e=>setSource(e.target.value)}><option value="instagram">Instagram Ads</option><option value="facebook">Facebook Ads</option></select></Field>
+      {!campaign&&<Field label="Origen simulado"><select className={fieldClass} value={source} onChange={e=>setSource(e.target.value)}><option value="instagram">Instagram Ads</option><option value="facebook">Facebook Ads</option></select></Field>}
       <Button onClick={start} disabled={!pageId}>Simular visita</Button></div></div>
     {session&&state&&gym&&<><div className="data-panel space-y-3 p-4"><h3 className="font-bold">Registro del recorrido</h3><ol className="grid gap-1 text-sm">
       <li>Visita desde {session.attribution.utm.utm_source} · Variante {session.attribution.variant}</li>
@@ -60,7 +67,7 @@ export function CaptureSimulator({data,pages,update}:{data:AppData;pages:Landing
         {booking&&booking.status==="pendiente"&&<Button variant="outline" size="sm" onClick={()=>localUpdate(d=>changeBooking(d,booking.id,gym.id,{status:"confirmada"},new Date().toISOString()).data)}>Confirmar reserva</Button>}
         {booking&&["confirmada","reprogramada"].includes(booking.status)&&<Button variant="outline" size="sm" onClick={()=>localUpdate(d=>changeBooking(d,booking.id,gym.id,{attendance:"asistida"},nextAt()).data)}>Simular asistencia</Button>}
         {lead&&booking?.attended&&lead.stage!=="socio"&&<Button variant="outline" size="sm" onClick={()=>localUpdate(d=>simulateSignup(d,lead.id,nextAt()))}>Confirmar alta comercial</Button>}
-        {submission&&<Button size="sm" disabled={saved} onClick={()=>{
+        {allowSave&&submission&&<Button size="sm" disabled={saved} onClick={()=>{
           const result=mergeCapture(data,state,submission);if(result.error){toast.error(result.error);return;}
           update(current=>current===data?result.data:mergeCapture(current,state,submission).data);setSaved(true);toast.success("Recorrido ficticio guardado");
         }}>Guardar como datos ficticios</Button>}

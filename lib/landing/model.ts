@@ -49,10 +49,10 @@ export interface LandingPage {
   publishedAt?:string; scheduledAt?:string; createdAt:string; updatedAt:string; example?:boolean;
 }
 export interface LandingTemplate { id:string; gymId?:string; name:string; description:string; content:LandingContent; }
-export const utmKeys = ["utm_source","utm_medium","utm_campaign","utm_content","utm_term"] as const;
+export const utmKeys = ["utm_source","utm_medium","utm_campaign","utm_content","utm_term","utm_id","fg_adset","fg_ad"] as const;
 export type Utm = Partial<Record<typeof utmKeys[number],string>>;
 export interface CampaignAttribution {
-  pageId:string; versionId:string; formId:string; gymId:string; campaignId?:string; sessionId:string; variant:"A"|"B"; entry:string; utm:Utm;
+  pageId:string; versionId:string; formId:string; gymId:string; campaignId?:string; adSetId?:string; adId?:string; sessionId:string; variant:"A"|"B"; entry:string; utm:Utm;
 }
 export interface LandingVisit { id:string; at:string; attribution:CampaignAttribution; kind:"visit"|"start"; }
 export interface FormSubmission {

@@ -154,9 +154,15 @@ export function attributionFor(page:LandingPage,version:LandingVersion,sessionId
   const utm:Utm={};
   for(const key of utmKeys){const v=query.get(key)?.trim().slice(0,120);if(v)utm[key]=v;}
   const configured=version.content.config.campaignIds;
-  const requested=data.campaigns.find(c=>c.gymId===page.gymId&&configured.includes(c.id)&&(c.id===utm.utm_campaign||slugFor(c.name)===slugFor(utm.utm_campaign??"")));
+  const exact=data.campaigns.find(c=>c.id===utm.utm_id&&c.gymId===page.gymId);
+  const proposedAd=data.marketing?.ads.find(ad=>ad.id===utm.fg_ad&&ad.gymId===page.gymId&&ad.campaignId===exact?.id&&ad.adSetId===utm.fg_adset&&
+    (ad.landingId||exact?.marketing?.landingId)===page.id);
+  const requested=exact&&(configured.includes(exact.id)||exact.marketing?.landingId===page.id||proposedAd?.landingId===page.id)?exact:
+    data.campaigns.find(c=>c.gymId===page.gymId&&configured.includes(c.id)&&(c.id===utm.utm_campaign||slugFor(c.name)===slugFor(utm.utm_campaign??"")));
+  const set=data.marketing?.sets.find(s=>s.id===utm.fg_adset&&s.gymId===page.gymId&&s.campaignId===requested?.id);
   return {gymId:page.gymId,pageId:page.id,versionId:version.id,formId:variantContent(version.content,variant).form.id,
-    campaignId:requested?.id??configured[0],sessionId,variant,entry:entry.split("?")[0].slice(0,200),utm};
+    campaignId:requested?.id??configured[0],adSetId:set?.id,adId:set&&proposedAd?.campaignId===requested?.id?proposedAd?.id:undefined,
+    sessionId,variant,entry:entry.split("?")[0].slice(0,200),utm};
 }
 export function cloneDraft(data:AppData,targetGymId:string,content:LandingContent,title:string,sourceGymId?:string):LandingContent {
   if(sourceGymId===targetGymId)return {...structuredClone(content),title,slug:slugFor(title)};

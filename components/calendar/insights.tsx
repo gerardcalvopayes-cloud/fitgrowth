@@ -111,6 +111,9 @@ export function Opportunities({ data, sessions, at, start, update, open }: { dat
         return <div key={s.gymId + s.name} className="grid gap-2 border-t pt-3"><strong>{s.name} · {data.gyms.find(g => g.id === s.gymId)?.name}</strong>
           <p className="text-sm">{detail}</p><p className={`text-xs ${quiet}`}>{s.full} completas · {s.wait} en espera · {sb.filter(b => b.status === "cancelada").length} cancelaciones · {sb.filter(b => b.status === "no_asistida").length} ausencias</p>
           <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => saveTask(s,detail,false)}>Crear tarea</Button><Button variant="outline" size="sm" onClick={() => saveTask(s,detail,true)}>Guardar propuesta</Button>
+            {s.available>0&&<Button variant="outline" size="sm" asChild><Link href={"/campanas?"+new URLSearchParams({
+              oportunidad:"1",gym:s.gymId,service:data.calendar.services.find(c=>c.gymId===s.gymId&&c.name===s.name)?.id??"",
+            }).toString()}>Crear campaña desde esta oportunidad</Link></Button>}
             {s.available>0&&<Button variant="outline" size="sm" asChild><Link href={"/landing-pages?"+new URLSearchParams({
               opportunity:"1",gym:s.gymId,service:data.calendar.services.find(c=>c.gymId===s.gymId&&c.name===s.name)?.id??"",
               from:s.morning?"06:00":"",to:s.morning?"13:00":"",

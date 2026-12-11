@@ -1,9 +1,34 @@
 "use client";
+
+import Link from "next/link";
 import { ArrowDownToLine } from "lucide-react";
 import { useApp } from "@/components/providers/app-provider";
 import { DemoHeader } from "@/components/shared/demo-header";
 import { Button } from "@/components/ui/button";
-import { performanceByGym } from "@/lib/analytics";
-import { euro, pct } from "@/lib/utils";
-import { toast } from "sonner";
-export default function ReportsPage(){const{data}=useApp();const rows=performanceByGym(data,"30");return <div className="page-enter space-y-5"><DemoHeader title="Informes" description="Resumen ejecutivo generado con los datos locales de demostración."><Button variant="outline" onClick={()=>toast.info("Exportación no disponible",{description:"La exportación se habilitará con la capa de backend."})}><ArrowDownToLine className="size-4"/>Exportar</Button></DemoHeader><section className="data-panel overflow-hidden"><div className="border-b p-5"><h3 className="font-bold">Informe mensual por centro</h3></div><div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left text-sm"><thead className="bg-[var(--surface-strong)] text-xs text-[var(--muted-foreground)]"><tr>{["Gimnasio","Contactos","Pruebas","Altas","Conversión","Inversión","CPL"].map(h=><th key={h} className="p-4 font-medium">{h}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.gym.id} className="border-t"><td className="p-4 font-semibold">{r.gym.name}</td><td className="p-4">{r.leads}</td><td className="p-4">{r.trials}</td><td className="p-4">{r.members}</td><td className="p-4">{pct(r.conversion)}</td><td className="p-4">{euro.format(r.spent)}</td><td className="p-4">{euro.format(r.cpl)}</td></tr>)}</tbody></table></div></section></div>}
+import { addDays } from "@/lib/calendar/time";
+import { marketingMetrics } from "@/lib/marketing/metrics";
+import { withMarketing } from "@/lib/marketing/seed";
+import { downloadText,euros,fmt,GridTable,Panel,percent } from "@/components/marketing/shared";
+
+export default function ReportsPage(){
+  const {data,shared}=useApp();
+  const end=new Date().toISOString().slice(0,10), since=addDays(end,-29);
+  const {marketing}=withMarketing(data,end);
+  const rows=data.gyms.filter(g=>g.status==="activo").map(gym=>({gym,...marketingMetrics(data,marketing,{gymId:gym.id,since,until:end,model:"first"})}));
+  const headers=["Gimnasio","Contactos","Pruebas","Altas","Conversión","Inversión demo","CPL"];
+  return <div className="page-enter space-y-5">
+    <DemoHeader title="Informes" description="Actividad del CRM y del calendario e inversión publicitaria simulada." shared={shared}>
+      <Button variant="outline" asChild><Link href="/campanas?seccion=Estad%C3%ADsticas">Estadísticas de marketing</Link></Button>
+      <Button variant="outline" onClick={()=>downloadText("fitgrowth-informe-mensual.csv",[headers.join(","),...rows.map(r=>
+        [r.gym.name,r.commercial.contacts,r.commercial.trials,r.commercial.members,r.conversion,r.ads.spend,r.cpl]
+          .map(v=>'"'+String(v??"").replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"').join(","))].join("\r\n"))}>
+        <ArrowDownToLine className="size-4"/>Exportar
+      </Button>
+    </DemoHeader>
+    <Panel title="Informe mensual por centro" hint="Últimos 30 días · atribución de primera interacción">
+      <GridTable caption="Informe mensual por gimnasio" columns={headers}>{rows.map(r=><tr key={r.gym.id}><td className="font-semibold">{r.gym.name}</td>
+        <td>{fmt(r.commercial.contacts)}</td><td>{fmt(r.commercial.trials)}</td><td>{fmt(r.commercial.members)}</td><td>{fmt(r.conversion,percent)}</td>
+        <td>{fmt(r.ads.spend,euros)}</td><td>{fmt(r.cpl,euros)}</td></tr>)}</GridTable>
+    </Panel>
+  </div>;
+}

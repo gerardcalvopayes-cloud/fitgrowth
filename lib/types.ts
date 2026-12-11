@@ -2,6 +2,7 @@ import type { MessagingData, Thread } from "./messaging-types";
 import type { Automation, AutomationRuntime } from "./automations/model";
 import type { Attendance, BookingHistory, BookingParticipant, BookingStatus, BookingType, CalendarState } from "./calendar/model";
 import type { CampaignAttribution, LandingState } from "./landing/model";
+import type { CampaignPlan, MarketingState } from "./marketing/model";
 export type { Automation } from "./automations/model";
 
 export type GymStatus = "activo" | "pausado" | "archivado";
@@ -60,7 +61,7 @@ export interface CrmTask {
 }
 export interface SavedView { id: string; name: string; filters: Record<string, string>; createdAt: string; }
 export type Conversation = Thread;
-export interface Campaign { id: string; gymId: string; name: string; channel: string; spent: number; leads: number; status: "activa" | "pausada"; }
+export interface Campaign { id: string; gymId: string; name: string; channel: string; spent: number; leads: number; status: "activa" | "pausada"; marketing?:CampaignPlan; }
 export interface AppData {
   version: number; organization: Organization; users: User[]; gyms: Gym[]; leads: Lead[]; bookings: Booking[];
   activities: Activity[]; notes: ContactNote[]; tasks: CrmTask[]; pipelineStages: PipelineStage[];
@@ -70,4 +71,5 @@ export interface AppData {
   automationRuntime: AutomationRuntime;
   calendar: CalendarState;
   landing: LandingState;
+  marketing?: MarketingState;
 }

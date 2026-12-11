@@ -5,7 +5,9 @@ export type LandingFilters={gymId?:string; pageId?:string; serviceId?:string; ca
 export const ratio=(n:number,d:number)=>d?n/d*100:null;
 export function landingMetrics(data:AppData,f:LandingFilters={}) {
   const pages=data.landing.pages.filter(p=>(!f.gymId||f.gymId==="all"||p.gymId===f.gymId)&&(!f.pageId||p.id===f.pageId)&&
-    (!f.serviceId||p.draft.config.serviceId===f.serviceId)&&(!f.campaignId||p.draft.config.campaignIds.includes(f.campaignId)||p.versions.some(v=>v.content.config.campaignIds.includes(f.campaignId!))));
+    (!f.serviceId||p.draft.config.serviceId===f.serviceId)&&(!f.campaignId||p.draft.config.campaignIds.includes(f.campaignId)||p.versions.some(v=>v.content.config.campaignIds.includes(f.campaignId!))||
+      data.campaigns.some(c=>c.id===f.campaignId&&c.gymId===p.gymId&&c.marketing?.landingId===p.id)||
+      data.marketing?.ads.some(a=>a.campaignId===f.campaignId&&a.gymId===p.gymId&&a.landingId===p.id)));
   const ids=new Set(pages.map(p=>p.id));
   const inDate=(at:string)=>(!f.since||at>=f.since)&&(!f.until||at<f.until);
   const match=(a:CampaignAttribution,at:string)=>ids.has(a.pageId)&&inDate(at)&&(!f.campaignId||f.campaignId===a.campaignId)&&

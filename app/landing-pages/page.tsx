@@ -59,7 +59,7 @@ export default function LandingPagesPage(){
   const scoped=(gymId:string)=>selectedGymId==="all"||gymId===selectedGymId;
   const at=new Date().toISOString();
   const allPages=data.landing.pages.filter(p=>scoped(p.gymId));
-  const pages=allPages.filter(p=>(!campaign||p.draft.config.campaignIds.includes(campaign))&&(!service||p.draft.config.serviceId===service)&&
+  const pages=allPages.filter(p=>(!campaign||p.draft.config.campaignIds.includes(campaign)||data.campaigns.some(c=>c.id===campaign&&c.gymId===p.gymId&&c.marketing?.landingId===p.id))&&(!service||p.draft.config.serviceId===service)&&
     (!status||p.state===status)&&(!since||p.updatedAt>=since));
   const page=data.landing.pages.find(p=>p.id===editing);
   const gym=data.gyms.find(g=>g.id===page?.gymId);

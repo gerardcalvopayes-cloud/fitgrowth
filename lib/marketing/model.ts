@@ -1,0 +1,68 @@
+export const platforms = ["Instagram Ads","Facebook Ads","Meta Ads","Google Ads","TikTok Ads","Redes orgánicas","Referidos","Publicidad física","Correo electrónico","Otros"] as const;
+export const objectives = ["Captación de contactos","Reservas de clases de prueba","Visitas comerciales","Solicitudes de información","Nuevos socios","Recuperar contactos","Promocionar un servicio","Mejorar ocupación","Abrir un centro","Lanzar una promoción"] as const;
+export const campaignStates = ["Idea","Borrador","Pendiente de aprobación","Aprobada","Programada en demo","Activa en demo","Pausada","Finalizada","Archivada"] as const;
+export const socialChannels = ["Instagram","Facebook","TikTok","Google Business Profile","Otros"] as const;
+export const publicationFormats = ["Publicación","Historia","Reel","Carrusel","Vídeo","Anuncio","Artículo"] as const;
+export const publicationStates = ["Idea","En preparación","Pendiente de revisión","Pendiente de aprobación","Aprobada","Programada en demo","Publicada en demo","Cancelada"] as const;
+export const approvalStates = ["Pendiente","En revisión","Cambios solicitados","Aprobado","Rechazado"] as const;
+export const costTypes = ["Publicidad","Cuota de agencia","Producción de contenido","Otros costes"] as const;
+export type Platform = typeof platforms[number];
+export type MarketingObjective = typeof objectives[number];
+export type CampaignState = typeof campaignStates[number];
+export type AttributionModel = "first"|"last"|"linear";
+export type Scoped = { id:string; gymId:string };
+export type Change = { at:string; authorId:string; text:string };
+export type CampaignPlan = {
+  description:string; objective:MarketingObjective; platform:Platform; serviceId:string; offerId:string; audienceId:string;
+  landingId:string; formId:string; automationId:string; ownerId:string; creativeIds:string[]; offerCopy:string;
+  budget:number; start:string; end:string; state:CampaignState; notes:string; history:Change[]; slot?:{from:string;to:string;days:number[]};
+};
+export type AdSet = Scoped & { campaignId:string; name:string; audienceId:string; budget:number; location:string; start:string; end:string;
+  platform:Platform; objective:MarketingObjective; strategy:string; state:CampaignState };
+export type Advertisement = Scoped & { campaignId:string; adSetId:string; name:string; creativeId:string; text:string; title:string;
+  description:string; cta:string; destination:string; landingId:string; variant:string; state:CampaignState };
+export type StrategyAction = { id:string; objective:string; name:string; ownerId:string; due:string; priority:string; status:string; result:string };
+export type MarketingStrategy = Scoped & { name:string; monthlyMembers:number; quarterlyMembers:number; services:string[]; hours:string;
+  capacity:number; value:string; difference:string; location:string; audienceId:string; monthlyBudget:number; averagePrice:number;
+  retention:number; targetCpl:number; targetCpa:number; arguments:string; offerIds:string[]; channels:Platform[];
+  month:string; actions:StrategyAction[] };
+export type AudienceProfile = Scoped & { name:string; description:string; needs:string; motivation:string; services:string[]; schedule:string;
+  location:string; channels:string; arguments:string; objections:string; offers:string; archived?:boolean };
+export type MarketingOffer = Scoped & { name:string; serviceId:string; description:string; usualPrice?:number; price:number; start:string; end:string;
+  conditions:string; capacity:number; audienceId:string; landingId:string; gymPromotion:string; status:"Borrador"|"Vigente"|"Finalizada"|"Archivada" };
+export type ContentPublication = Scoped & { name:string; platform:typeof socialChannels[number]; format:typeof publicationFormats[number];
+  description:string; text:string; creativeIds:string[]; hashtags:string; cta:string; campaignId:string; landingId:string;
+  ownerId:string; date:string; state:typeof publicationStates[number]; notes:string };
+export const creativeKinds = ["Imagen","Vídeo","Logotipo","Instalaciones","Entrenadores","Anuncio","Publicación","Texto","Guion"] as const;
+export const designFormats = ["1:1","4:5","9:16","16:9"] as const;
+export type CreativeDesign = { format:typeof designFormats[number]; image:string; logo:string; title:string; subtitle:string; price:string;
+  promotion:string; color:string; foreground:string; font:"sans"|"serif"; cta:string; position:"start"|"center"|"end"; platform:"Instagram"|"Facebook" };
+export type CreativeAsset = Scoped & { name:string; kind:typeof creativeKinds[number]; format:string; dimensions:string; tags:string;
+  campaignId:string; createdAt:string; authorization:string; notes:string; media:string; archived?:boolean; design?:CreativeDesign };
+export type ApprovalTarget = "Campaña"|"Publicación"|"Creatividad"|"Promoción"|"Texto comercial"|"Landing page"|"Presupuesto";
+export type ApprovalRequest = Scoped & { target:ApprovalTarget; targetId:string; version:string; ownerId:string; createdAt:string;
+  state:typeof approvalStates[number]; history:Change[] };
+export type AdvertisingBudget = Scoped & { month:string; planned:number; committed:number; limit:number; platformLimits:Partial<Record<Platform,number>> };
+export type MarketingExpense = Scoped & { day:string; category:typeof costTypes[number]; campaignId:string; platform:Platform; amount:number; note:string };
+export type CampaignMetric = Scoped & { day:string; campaignId:string; adSetId:string; adId:string;
+  impressions?:number; reach?:number; clicks?:number; spend?:number; videoViews?:number; visits?:number; forms?:number;
+  contacts?:number; bookings?:number; attendance?:number; members?:number; revenue?:number; revenueKind?:"Registrado"|"Estimado"; source:"demo"|"CSV"|"manual" };
+export type AttributionEvent = { leadId:string; gymId:string; campaignId:string; adSetId:string; adId:string; at:string; label:string; href?:string };
+export const experimentTypes = ["Imagen","Vídeo","Texto","Llamada a la acción","Oferta","Público","Landing page","Horario","Formulario"] as const;
+export type MarketingExperiment = Scoped & { name:string; campaignId:string; kind:typeof experimentTypes[number]; hypothesis:string; objective:string;
+  a:string; b:string; budget:number; start:string; end:string; metric:string; resultA:string; resultB:string; conclusion:string; state:"Borrador"|"En curso en demo"|"Finalizado" };
+export type Competitor = Scoped & { name:string; location:string; website:string; social:string; services:string; prices:string; value:string;
+  strengths:string; weaknesses:string; strategies:string; promotions:string; reviewed:string; source:string; notes:string };
+export type RecommendationStatus = { state:"Pendiente"|"En curso"|"Resuelta"|"Descartada"; ownerId:string; at:string };
+export type MarketingRecommendation = Scoped & { title:string; evidence:string; action:string; priority:"alta"|"media"; serviceId?:string; campaignId?:string };
+export type AdvertisingIntegration = { provider:string; state:"Simulado"|"Sin conectar"; externalAccountId?:string; externalCampaignId?:string;
+  externalAdId?:string; lastSync?:string; permissions:string[]; errors:string[] };
+export type MarketingState = { schema:1; audiences:AudienceProfile[]; offers:MarketingOffer[]; strategies:MarketingStrategy[];
+  sets:AdSet[]; ads:Advertisement[]; publications:ContentPublication[]; creatives:CreativeAsset[]; approvals:ApprovalRequest[];
+  budgets:AdvertisingBudget[]; expenses:MarketingExpense[]; metrics:CampaignMetric[]; experiments:MarketingExperiment[];
+  competitors:Competitor[]; recommendationStatus:Record<string,RecommendationStatus>; lastMockSync?:string };
+
+export const emptyPlan = ():CampaignPlan => ({
+  description:"", objective:objectives[0], platform:"Meta Ads", serviceId:"", offerId:"", audienceId:"", landingId:"", formId:"",
+  automationId:"", ownerId:"", creativeIds:[], offerCopy:"", budget:0,start:"",end:"",state:"Borrador",notes:"",history:[],
+});
