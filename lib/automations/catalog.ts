@@ -29,7 +29,7 @@ const wait = (id: string, title: string, fields: BlockField[]) => block(id, titl
 
 export const blockList: Block[] = [
   ...Object.entries(triggers).map(([id, title]) => block(`trigger:${id}`, title, "trigger",
-    ["form_received", "no_response", "scheduled", "task_overdue"].includes(id)
+    ["no_response", "scheduled", "task_overdue"].includes(id)
       ? "Se puede inyectar como evento de prueba en el laboratorio." : "Inicia una ejecución cuando el evento coincide con el gimnasio.", [
       ...(id === "stage_changed" ? [field("stage", "Etapa de destino", "stage")] : []),
       ...(id === "scheduled" ? [field("at", "Fecha prevista", "date", true)] : []),

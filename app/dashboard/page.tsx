@@ -17,17 +17,17 @@ export default function DashboardPage() {
   const s = useMemo(() => scopedData(data, selectedGymId, period), [data, selectedGymId, period]);
   const calendar = bookingMetrics(data, s.bookings, data.calendar.sessions.filter(item => selectedGymId === "all" || item.gymId === selectedGymId), new Date(automationEnd).toISOString());
   const metrics = [
-    ["Gimnasios activos", s.gyms.length, "+1 este trimestre"], ["Clientes potenciales", s.allLeads.length, `${s.leads.length} en el periodo`],
-    ["Nuevos contactos", s.leads.length, "+12,4% vs. anterior"], ["Pruebas reservadas", calendar.trials, `${calendar.pending} reservas pendientes`],
+    ["Gimnasios activos", s.gyms.length, "En el alcance seleccionado"], ["Clientes potenciales", s.allLeads.length, `${s.leads.length} en el periodo`],
+    ["Nuevos contactos", s.leads.length, "Fecha de captación en el periodo"], ["Pruebas reservadas", calendar.trials, `${calendar.pending} reservas pendientes`],
     ["Pruebas realizadas", calendar.attendedTrials, calendar.attendanceRate === null ? "Sin datos de asistencia" : calendar.attendanceRate + "% de asistencia"],
-    ["Nuevos socios", s.members.length, "Objetivo mensual en curso"], ["Tasa de conversión", pct(s.conversion), "+1,8 pp vs. anterior"],
+    ["Socios de la cohorte", s.members.length, "Captados en el periodo"], ["Tasa de conversión", pct(s.conversion), "Socios ÷ contactos de la cohorte"],
     ["Inversión publicitaria", euro.format(s.spent), "Presupuesto estimado"], ["Coste por contacto", euro.format(s.cpl), "Calculado sobre inversión"],
     ["Coste por socio", euro.format(s.cac), "Calculado sobre altas"], ["Facturación estimada", euro.format(s.revenue), "Valor a 6 meses"],
   ] as const;
   const trend = useMemo(() => Array.from({ length: 6 }, (_, index) => { const end = new Date(); end.setDate(end.getDate() - (5-index) * (Number(period)/6)); const start = new Date(end); start.setDate(start.getDate() - Number(period)/6); const chunk = s.leads.filter(l => new Date(l.createdAt) >= start && new Date(l.createdAt) <= end); return { name: end.toLocaleDateString("es-ES", { day: "numeric", month: "short" }), leads: chunk.length, socios: chunk.filter(l => l.stage === "socio").length }; }), [s.leads, period]);
   const sources = ["Meta Ads", "Google", "Instagram", "Referido", "Web"].map((name, i) => ({ name, value: s.leads.filter(l => l.source === name).length, color: ["#176BFF", "#8B5CF6", "#EC4899", "#10B981", "#F59E0B"][i] }));
   const funnel = [{ name: "Contactos", value: s.leads.length, fill: "#176BFF" }, { name: "Contactados", value: s.leads.filter(l => l.stage !== "nuevo").length, fill: "#3B82F6" }, { name: "Reservas", value: s.leads.filter(l => ["reserva","prueba","socio"].includes(l.stage)).length, fill: "#6366F1" }, { name: "Pruebas", value: s.leads.filter(l => ["prueba","socio"].includes(l.stage)).length, fill: "#8B5CF6" }, { name: "Socios", value: s.members.length, fill: "#10B981" }];
-  const perf = performanceByGym(data, period); const upcoming = data.bookings.filter(b => new Date(b.startAt) > new Date() && (selectedGymId === "all" || b.gymId === selectedGymId)).sort((a,b) => +new Date(a.startAt)-+new Date(b.startAt)).slice(0,5);
+  const perf = performanceByGym(data, period); const upcoming = data.bookings.filter(b => new Date(b.startAt) > new Date() && ["confirmada","pendiente","solicitud","reprogramada"].includes(b.status) && (selectedGymId === "all" || b.gymId === selectedGymId)).sort((a,b) => +new Date(a.startAt)-+new Date(b.startAt)).slice(0,5);
   if (!hydrated) return <DashboardSkeleton />;
   const automationStart = automationEnd - Number(period) * 86_400_000;
   const automation = automationMetrics(data, data.automationRuntime.executions.filter(run => !run.isolated &&

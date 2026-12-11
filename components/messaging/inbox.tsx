@@ -55,12 +55,12 @@ function NewThread({ leads, data, onOpen, close }: { leads: Lead[]; data: AppDat
   </DialogContent></Dialog>;
 }
 
-export function Inbox({ data, gymId, update }: { data: AppData; gymId: string; update: UpdateData }) {
+export function Inbox({ data, gymId, update,initialThread="" }: { data: AppData; gymId: string; update: UpdateData; initialThread?:string }) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("active");
+  const [filter, setFilter] = useState<Filter>(initialThread?"all":"active");
   const [assignee, setAssignee] = useState("");
-  const [active, setActive] = useState("");
-  const [panel, setPanel] = useState<Panel>("list");
+  const [active, setActive] = useState(initialThread);
+  const [panel, setPanel] = useState<Panel>(initialThread?"chat":"list");
   const [profile, setProfile] = useState("");
   const [edit, setEdit] = useState<Lead>();
   const [task, setTask] = useState<Lead>();

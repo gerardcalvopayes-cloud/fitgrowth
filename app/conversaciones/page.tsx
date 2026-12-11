@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect,useState } from "react";
 import { Activity, BarChart3, Bot, FlaskConical, InboxIcon, LayoutTemplate, Settings2 } from "lucide-react";
 import { useApp } from "@/components/providers/app-provider";
 import { DemoHeader } from "@/components/shared/demo-header";
@@ -26,6 +26,15 @@ export default function ConversationsPage() {
   const { data, hydrated, selectedGymId, setSelectedGymId, updateData } = useApp();
   const [view, setView] = useState<View>("inbox");
   const [localGymId, setLocalGymId] = useState("");
+  const [threadLink,setThreadLink]=useState("");
+  useEffect(()=>{
+    if(!hydrated)return;
+    const id=new URLSearchParams(location.search).get("thread");
+    const thread=data.conversations.find(t=>t.id===id);
+    if(!thread)return;
+    const frame=requestAnimationFrame(()=>{if(selectedGymId!=="all"&&selectedGymId!==thread.gymId)setSelectedGymId(thread.gymId);setThreadLink(thread.id);history.replaceState(null,"",location.pathname);});
+    return ()=>cancelAnimationFrame(frame);
+  },[hydrated,data.conversations,selectedGymId,setSelectedGymId]);
   const scopedId = data.gyms.some(gym => gym.id === selectedGymId) ? selectedGymId : "all";
   const configView = view === "assistant" || view === "channels";
   const configGym = data.gyms.find(gym => gym.id === (scopedId === "all" ? localGymId : scopedId)) ?? data.gyms[0];
@@ -42,7 +51,7 @@ export default function ConversationsPage() {
     </nav>
     {!hydrated ? <section aria-busy="true" aria-label="Cargando conversaciones" className="data-panel grid h-[420px] grid-cols-[1fr_2fr] gap-5 p-5">
       <div className="animate-pulse rounded-lg bg-[var(--surface-strong)]" /><div className="animate-pulse rounded-lg bg-[var(--surface-strong)]" />
-    </section> : view === "inbox" ? <Inbox key={scopedId} data={data} gymId={scopedId} update={updateData} /> :
+    </section> : view === "inbox" ? <Inbox key={scopedId+":"+threadLink} data={data} gymId={scopedId} update={updateData} initialThread={threadLink} /> :
       <section className="data-panel min-w-0 p-4 sm:p-5">
         {configView && configGym && <div className="mb-5 max-w-xs"><GymPicker gyms={data.gyms} value={configGym.id} onChange={id => {
           setLocalGymId(id);

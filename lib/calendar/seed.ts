@@ -125,5 +125,5 @@ export function withCalendar(data: AppData, seed = false, at = nowISO()): AppDat
   // Existing reservations keep their original identifiers, state and time, including unassigned legacy slots.
   bookings = bookings.map(b => b.sessionId || b.type ? b : { ...b, serviceId: services.find(s => s.gymId === b.gymId && s.name === b.service)?.id,
     duration: b.duration ?? 60, source: b.source ?? "Histórico", attendance: b.attended ? "asistida" : undefined });
-  return { ...data, version: 5, bookings, calendar: { ...calendar, settings, trainers, resources, services, sessions, series, waiting } };
+  return { ...data, version: Math.max(data.version,5), bookings, calendar: { ...calendar, settings, trainers, resources, services, sessions, series, waiting } };
 }

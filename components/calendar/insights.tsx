@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, control, quiet } from "@/components/messaging/shared";
@@ -109,7 +110,13 @@ export function Opportunities({ data, sessions, at, start, update, open }: { dat
         const sb = data.bookings.filter(b => b.gymId === s.gymId && b.service === s.name && dates.includes(localDay(b.startAt,data.calendar.settings.find(g => g.gymId === s.gymId)?.timeZone)));
         return <div key={s.gymId + s.name} className="grid gap-2 border-t pt-3"><strong>{s.name} · {data.gyms.find(g => g.id === s.gymId)?.name}</strong>
           <p className="text-sm">{detail}</p><p className={`text-xs ${quiet}`}>{s.full} completas · {s.wait} en espera · {sb.filter(b => b.status === "cancelada").length} cancelaciones · {sb.filter(b => b.status === "no_asistida").length} ausencias</p>
-          <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => saveTask(s,detail,false)}>Crear tarea</Button><Button variant="outline" size="sm" onClick={() => saveTask(s,detail,true)}>Guardar propuesta</Button></div></div>;
+          <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => saveTask(s,detail,false)}>Crear tarea</Button><Button variant="outline" size="sm" onClick={() => saveTask(s,detail,true)}>Guardar propuesta</Button>
+            {s.available>0&&<Button variant="outline" size="sm" asChild><Link href={"/landing-pages?"+new URLSearchParams({
+              opportunity:"1",gym:s.gymId,service:data.calendar.services.find(c=>c.gymId===s.gymId&&c.name===s.name)?.id??"",
+              from:s.morning?"06:00":"",to:s.morning?"13:00":"",
+              days:[...new Set(rows.filter(r=>r.session.gymId===s.gymId&&r.service===s.name&&r.available>0&&(!s.morning||r.time<"13:00"))
+                .map(r=>new Date(r.day+"T12:00Z").getUTCDay()))].join(",")
+            }).toString()}>Crear landing page desde oportunidad de ocupación</Link></Button>}</div></div>;
       })}
       {!byService.size && <p className={quiet}>Selecciona una semana con sesiones futuras.</p>}
       {data.activities.filter(a => a.metadata?.kind === "campaign_proposal" && rows.some(r => r.session.gymId === a.gymId)).map(a => <p key={a.id} className={`text-xs ${quiet}`}>{a.text}</p>)}

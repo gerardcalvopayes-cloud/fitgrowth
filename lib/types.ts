@@ -1,6 +1,7 @@
 import type { MessagingData, Thread } from "./messaging-types";
 import type { Automation, AutomationRuntime } from "./automations/model";
 import type { Attendance, BookingHistory, BookingParticipant, BookingStatus, BookingType, CalendarState } from "./calendar/model";
+import type { CampaignAttribution, LandingState } from "./landing/model";
 export type { Automation } from "./automations/model";
 
 export type GymStatus = "activo" | "pausado" | "archivado";
@@ -26,6 +27,7 @@ export interface Gym {
 export interface Consent {
   status: ConsentStatus; channels: Array<"email" | "phone" | "whatsapp">; obtainedAt?: string;
   source?: string; withdrawnAt?: string;
+  policyVersion?:string; controller?:string; purpose?:string;
 }
 export interface Lead {
   id: string; gymId: string; firstName: string; lastName: string; name: string; email: string; phone: string;
@@ -35,6 +37,7 @@ export interface Lead {
   createdAt: string; updatedAt: string; lastInteractionAt: string; nextFollowUpAt?: string;
   convertedAt?: string; lostAt?: string; archivedAt?: string; order: number;
   score: number; scoreFactors: string[]; consent: Consent;
+  firstAttribution?: CampaignAttribution;
 }
 export interface PipelineStage {
   id: string; gymId: string; name: string; color: string; position: number; semantic: StageSemantic;
@@ -46,6 +49,7 @@ export interface Booking {
   sessionId?: string; serviceId?: string; trainerId?: string; resourceId?: string; duration?: number; type?: BookingType;
   source?: string; campaign?: string; createdAt?: string; assigneeId?: string; notes?: string; history?: BookingHistory[];
   attendance?: Attendance; holdUntil?: string; participant?: BookingParticipant; acceptanceAt?: string;
+  attribution?: CampaignAttribution;
 }
 export type ActivityType = "created" | "stage_changed" | "note_added" | "task_completed" | "llamada" | "mensaje" | "reserva" | "alta" | "consent_changed";
 export interface Activity { id: string; gymId: string; leadId?: string; type: ActivityType; text: string; createdAt: string; metadata?: Record<string, string>; }
@@ -65,4 +69,5 @@ export interface AppData {
   messaging: MessagingData;
   automationRuntime: AutomationRuntime;
   calendar: CalendarState;
+  landing: LandingState;
 }

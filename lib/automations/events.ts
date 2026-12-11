@@ -7,12 +7,18 @@ import { addMinutes } from "../calendar/time";
 export function detectAutomationEvents(previous: AppData, next: AppData, at: string): AutomationEvent[] {
   const changes: AutomationEvent[] = [];
   const oldLeads = new Map(previous.leads.map(item => [item.id, item]));
+  const oldSubmissions = new Set(previous.landing?.submissions.map(s=>s.id));
+  const captures=(next.landing?.submissions??[]).filter(s=>!oldSubmissions.has(s.id));
+  const formWelcome=new Set(captures.filter(s=>s.isNew&&next.automations.some(flow=>flow.gymId===s.attribution.gymId&&
+    flow.status==="active"&&(!s.automationId||flow.id===s.automationId)&&
+    flow.versions.some(v=>v.id===flow.publishedId&&v.trigger==="form_received"))).map(s=>s.leadId));
   const create = (kind: EventKind, id: string, leadId: string, gymId: string, extra?: Partial<AutomationEvent>) =>
     changes.push({ kind, id: `${kind}:${id}`, leadId, gymId, at, ...extra });
   for (const lead of next.leads) {
     const old = oldLeads.get(lead.id);
     if (!old) {
-      if (!lead.tags.includes("Simulación")) create("contact_created", lead.id, lead.id, lead.gymId);
+      if (!lead.tags.includes("Simulación")) create("contact_created", lead.id, lead.id, lead.gymId,
+        formWelcome.has(lead.id)?{startWorkflow:false}:undefined);
       continue;
     }
     if (old.stageId !== lead.stageId) create("stage_changed", `${lead.id}:${lead.stageId}:${at}`, lead.id, lead.gymId);
@@ -47,6 +53,8 @@ export function detectAutomationEvents(previous: AppData, next: AppData, at: str
     const scope = { bookingId: booking.id, sessionId: booking.sessionId, detail: booking.service, verified: Boolean(booking.acceptanceAt) };
     if (!old && booking.sessionId) create("booking_requested", booking.id, booking.leadId, booking.gymId, scope);
     if (booking.status === "confirmada" && (!old || old.status === "pendiente" || old.status === "solicitud")) create("booking_created", `${booking.id}:${at}`, booking.leadId, booking.gymId, scope);
+    if (booking.attribution && booking.status === "confirmada" && old?.status !== "confirmada") create("landing_booking", booking.id, booking.leadId, booking.gymId,
+      {...scope,landingId:booking.attribution.pageId,campaignId:booking.attribution.campaignId});
     if (booking.status === "cancelada" && old?.status !== "cancelada") create("booking_cancelled", `${booking.id}:${at}`, booking.leadId, booking.gymId, scope);
     if (booking.attended && !old?.attended) create("booking_attended", `${booking.id}:${at}`, booking.leadId, booking.gymId, scope);
     if (booking.status === "no_asistida" && old?.status !== "no_asistida") create("booking_missed", `${booking.id}:${at}`, booking.leadId, booking.gymId, scope);
@@ -72,11 +80,19 @@ export function detectAutomationEvents(previous: AppData, next: AppData, at: str
       if (booking && !before.available && after.available) create("seat_released", session.id + ":" + booking.id + ":" + at, booking.leadId, booking.gymId, { sessionId: session.id, bookingId: booking.id });
     }
   }
+  for(const entry of captures) {
+    const meta={at:entry.at,landingId:entry.attribution.pageId,submissionId:entry.id,campaignId:entry.attribution.campaignId};
+    const id=entry.id,gymId=entry.attribution.gymId;
+    create("form_received",id,entry.leadId,gymId,{...meta,automationId:entry.automationId});
+    if(entry.isNew)create("landing_contact",id,entry.leadId,gymId,meta);
+    create(entry.intent==="trial"?"landing_trial":"landing_information",id,entry.leadId,gymId,meta);
+    if(meta.campaignId)create("landing_campaign",id,entry.leadId,gymId,meta);
+  }
   const order: Partial<Record<EventKind, number>> = { consent_withdrawn: 0, human_requested: 1, signup_confirmed: 2, message_received: 4 };
   return changes.sort((a, b) => (order[a.kind] ?? 3) - (order[b.kind] ?? 3));
 }
 
 export function routeAppChanges(previous: AppData, next: AppData, at: string) {
   // One dispatch pass per user transaction. Workflow effects cannot recursively trigger themselves.
-  return detectAutomationEvents(previous, next, at).reduce((state, event) => ingestEvent(state, event), next);
+  return detectAutomationEvents(previous, next, at).reduce((state, event) => ingestEvent(state,event,{automationId:event.automationId,start:event.startWorkflow}),next);
 }

@@ -3,6 +3,7 @@ import { legacyStageKey, moveContact } from "../crm";
 import type { Attendance, BookingStatus, BookingType, RecurringSession, Session, WaitingListEntry } from "./model";
 import { bookingError, countsSeat, isPending, isTrial, occupancy, sessionEnd, sessionError } from "./availability";
 import { addDays, addMinutes, asInstant, localDay, weekday } from "./time";
+import type { CampaignAttribution } from "../landing/model";
 
 export type CalendarResult = { data: AppData; error?: string };
 const fail = (data: AppData, error: string): CalendarResult => ({ data, error });
@@ -27,7 +28,7 @@ function record(data: AppData, booking: Booking, at: string, detail: string) {
       type: "reserva" as const, text: detail + " · " + booking.service, createdAt: at, metadata: { bookingId: booking.id } }, ...updated.activities] };
 }
 
-interface ReserveInput { id: string; gymId: string; sessionId: string; leadId: string; type: BookingType; source: string; at: string; notes?: string; offerId?: string; forcePending?: boolean; accepted?: boolean; }
+interface ReserveInput { id: string; gymId: string; sessionId: string; leadId: string; type: BookingType; source: string; at: string; notes?: string; offerId?: string; forcePending?: boolean; accepted?: boolean; attribution?: CampaignAttribution; }
 export function reserve(data: AppData, input: ReserveInput): CalendarResult {
   const { id, gymId, sessionId, leadId, type, at } = input;
   if (data.bookings.some(b => b.id === id)) return { data };
@@ -36,7 +37,8 @@ export function reserve(data: AppData, input: ReserveInput): CalendarResult {
   const gym = data.calendar.settings.find(g => g.gymId === gymId);
   const service = data.calendar.services.find(s => s.id === session?.serviceId && s.gymId === gymId);
   if (!session || !lead || !gym || !service) return fail(data, "La sesión o el contacto no pertenece a este gimnasio.");
-  if (input.source === "Portal público" && !service.public) return fail(data, "El servicio no admite reservas públicas.");
+  if ((input.source === "Portal público" || input.attribution) && !service.public) return fail(data, "El servicio no admite reservas públicas.");
+  if (input.attribution && input.attribution.gymId !== gymId) return fail(data, "El origen debe pertenecer al mismo gimnasio.");
   if (data.calendar.waiting.some(w => w.leadId === leadId && w.sessionId === sessionId && w.state === "ofrecida" && (w.offeredUntil ?? "") > at && w.id !== input.offerId)) return fail(data, "El contacto debe aceptar su oferta de lista de espera.");
   const offer = input.offerId ? data.calendar.waiting.find(w => w.id === input.offerId && w.leadId === leadId && w.gymId === gymId && w.sessionId === sessionId && w.type === type && w.state === "ofrecida" && (w.offeredUntil ?? "") > at) : undefined;
   if (input.offerId && !offer) return fail(data, "La oferta ya no está disponible.");
@@ -48,7 +50,7 @@ export function reserve(data: AppData, input: ReserveInput): CalendarResult {
   const booking: Booking = history({ id, gymId, leadId, service: service.name, serviceId: service.id, sessionId,
     trainerId: session.trainerId, resourceId: session.resourceId, duration: session.duration, startAt: session.startAt,
     attended: false, status, type, source: input.source, campaign: lead.campaign, assigneeId: lead.assigneeId,
-    notes: input.notes?.trim() ?? "", createdAt: at, acceptanceAt: input.accepted || offer ? at : undefined,
+    notes: input.notes?.trim() ?? "", createdAt: at, acceptanceAt: input.accepted || offer ? at : undefined, attribution:input.attribution,
     holdUntil: manual ? addMinutes(at, gym.policy.holdMinutes) : undefined }, status, at, detail);
   const waiting = data.calendar.waiting.map(w => w.leadId === leadId && w.sessionId === sessionId && ["espera", "ofrecida"].includes(w.state) ? { ...w, state: "aceptada" as const } : w);
   return { data: record(changed({ ...data, calendar: { ...data.calendar, waiting } }, booking), booking, at, detail) };

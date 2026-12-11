@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect,useMemo, useState } from "react";
 import { CheckCircle2, CircleGauge, Clock3, Columns3, Filter, List, Plus, Search, Settings2, Star, Users } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/providers/app-provider";
@@ -20,10 +20,18 @@ const emptyFilters:Filters={stage:"",source:"",campaign:"",service:"",assignee:"
 const presets:Record<string,Partial<Filters>>={"Todos los contactos":{},"Nuevos contactos":{stage:"new"},"Contactos sin atender":{stage:"pending"},"Contactos prioritarios":{priority:"urgente"},"Seguimientos pendientes":{followup:"yes"},"Clases de prueba reservadas":{stage:"trial_booked"},"Contactos convertidos":{stage:"won"},"Oportunidades perdidas":{stage:"lost"}};
 
 export default function CrmPage(){
-  const{data,selectedGymId,updateData}=useApp();
+  const{data,hydrated,selectedGymId,setSelectedGymId,updateData}=useApp();
   const[view,setView]=useState<View>("pipeline");const[query,setQuery]=useState("");const[filters,setFilters]=useState<Filters>(emptyFilters);const[showFilters,setShowFilters]=useState(false);
   const[contactOpen,setContactOpen]=useState(false);const[editContact,setEditContact]=useState<Lead>();const[detail,setDetail]=useState<Lead>();const[createStage,setCreateStage]=useState<string>();const[createGym,setCreateGym]=useState<string>();
   const[taskOpen,setTaskOpen]=useState(false);const[taskContact,setTaskContact]=useState<Lead>();const[editTask,setEditTask]=useState<CrmTask>();const[settings,setSettings]=useState(false);
+  useEffect(()=>{
+    if(!hydrated)return;
+    const id=new URLSearchParams(location.search).get("contact");
+    const lead=data.leads.find(l=>l.id===id);
+    if(!lead)return;
+    const frame=requestAnimationFrame(()=>{if(selectedGymId!=="all"&&selectedGymId!==lead.gymId)setSelectedGymId(lead.gymId);setDetail(lead);history.replaceState(null,"",location.pathname);});
+    return ()=>cancelAnimationFrame(frame);
+  },[hydrated,data.leads,selectedGymId,setSelectedGymId]);
   const metrics=useMemo(()=>crmMetrics(data,selectedGymId),[data,selectedGymId]);
   const stages=useMemo(()=>data.pipelineStages.filter(s=>selectedGymId==="all"||s.gymId===selectedGymId).sort((a,b)=>a.position-b.position),[data.pipelineStages,selectedGymId]);
   const contacts=useMemo(()=>data.leads
@@ -48,7 +56,7 @@ export default function CrmPage(){
     else{updateData(d=>createContact(d,contact));toast.success("Contacto creado",{description:"La actividad inicial se ha registrado automáticamente."})}
   }
   function saveView(){const name=window.prompt("Nombre de la vista personalizada");if(!name)return;updateData(d=>({...d,savedViews:[...d.savedViews,{id:uid("view"),name,filters:{...filters},createdAt:new Date().toISOString()}]}));toast.success("Vista guardada")}
-  const metricCards=[["Total",metrics.total,Users],["Nuevos",metrics.new,Plus],["Sin atender",metrics.unattended,Clock3],["Oportunidades",metrics.active,CircleGauge],["Pruebas reservadas",metrics.trials,Columns3],["Socios",metrics.won,CheckCircle2],["Conversión",metrics.conversion.toFixed(1)+"%",Star],["Tareas vencidas",metrics.overdue,Clock3]] as const;
+  const metricCards=[["Total",metrics.total,Users],["Nuevos",metrics.new,Plus],["Sin atender",metrics.unattended,Clock3],["Oportunidades",metrics.active,CircleGauge],["En etapa de prueba reservada",metrics.trials,Columns3],["Socios",metrics.won,CheckCircle2],["Conversión",metrics.conversion.toFixed(1)+"%",Star],["Tareas vencidas",metrics.overdue,Clock3]] as const;
   return <div className="page-enter space-y-5">
     <header className="flex flex-col gap-4 xl:flex-row xl:items-end"><div><div className="flex items-center gap-2"><h2 className="text-2xl font-bold tracking-[-.03em]">CRM comercial</h2><Badge tone="info">Datos ficticios</Badge></div><p className="mt-1 text-sm text-[var(--muted-foreground)]">Captación y conversión multigimnasio con persistencia local.</p></div><div className="flex flex-wrap gap-2 xl:ml-auto"><Button variant="outline" onClick={()=>setSettings(true)}><Settings2 className="size-4"/>Configurar pipeline</Button><Button onClick={()=>newContact()}><Plus className="size-4"/>Nuevo contacto</Button></div></header>
     <section><div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">{metricCards.map(([metricLabel,value,Icon])=><article key={metricLabel} className="data-panel p-3"><div className="flex items-center"><span className="text-[11px] font-semibold text-[var(--muted-foreground)]">{metricLabel}</span><Icon className="ml-auto size-3.5 text-[var(--brand)]"/></div><p className="mt-2 text-xl font-bold tabular-nums">{value}</p></article>)}</div><p className="mt-2 text-[11px] text-[var(--muted-foreground)]">Periodo: todos los contactos activos del alcance actual. Conversión = socios ÷ contactos; vencidas = tareas pendientes anteriores a hoy.</p></section>

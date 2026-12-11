@@ -9,12 +9,14 @@ import { Field, control, quiet } from "@/components/messaging/shared";
 import { availableSessions, isTrial, occupancy } from "@/lib/calendar/availability";
 import { bookingTypes, type BookingType } from "@/lib/calendar/model";
 import { joinWaiting, reserve, type CalendarResult } from "@/lib/calendar/operations";
-import { localDay, localTime, nowISO, periodLabel } from "@/lib/calendar/time";
+import { localDay, localTime, nowISO, periodLabel, weekday } from "@/lib/calendar/time";
 import { createContact, uid } from "@/lib/crm";
 import type { AppData } from "@/lib/types";
+import type { CampaignAttribution, LandingConfig } from "@/lib/landing/model";
+import type { Session } from "@/lib/calendar/model";
 
 type Props = { data: AppData; update: (fn: (data: AppData) => AppData) => void; gymId: string; leadId?: string;
-  sessionId?: string; source: string; publicPortal?: boolean; onDone?: () => void };
+  sessionId?: string; source: string; publicPortal?: boolean; onDone?: () => void; attribution?:CampaignAttribution; scope?:LandingConfig["booking"]; };
 const steps = ["Servicio", "Tipo", "Fecha", "Horario", "Revisión"] as const;
 const publicSteps = ["Servicio", "Fecha", "Horario", "Revisión"] as const;
 const price = (amount: number, currency: string) => new Intl.NumberFormat("es", { style: "currency", currency }).format(amount);
@@ -26,7 +28,7 @@ export function BookingDialog({ onClose, ...props }: Props & { onClose: () => vo
   </DialogContent></Dialog>;
 }
 
-export function BookingWizard({ data, update, gymId, leadId: fixedLeadId, sessionId: initialSession, source, publicPortal, onDone }: Props) {
+export function BookingWizard({ data, update, gymId, leadId: fixedLeadId, sessionId: initialSession, source, publicPortal, onDone,attribution,scope }: Props) {
   const config = data.calendar.settings.find(s => s.gymId === gymId);
   const preset = data.calendar.sessions.find(s => s.id === initialSession && s.gymId === gymId);
   const needed = publicPortal ? publicSteps : steps;
@@ -36,7 +38,7 @@ export function BookingWizard({ data, update, gymId, leadId: fixedLeadId, sessio
   const [leadId, setLeadId] = useState(fixedLeadId ?? "");
   const [type, setType] = useState<BookingType>(() => {
     const s = data.calendar.services.find(c => c.id === preset?.serviceId);
-    return s?.trial ? s.freeTrial ? "prueba_gratis" : "prueba_pago" : s?.mode === "individual" ? "personal" : "grupal";
+    return scope?.type || (s?.trial ? s.freeTrial ? "prueba_gratis" : "prueba_pago" : s?.mode === "individual" ? "personal" : "grupal");
   });
   const [day, setDay] = useState(preset ? localDay(preset.startAt, config?.timeZone) : "");
   const [name, setName] = useState("");
@@ -55,29 +57,41 @@ export function BookingWizard({ data, update, gymId, leadId: fixedLeadId, sessio
   const [error, setError] = useState("");
   if (!config) return <p>Este gimnasio todavía no tiene calendario.</p>;
   const phase = needed[step];
-  const services = data.calendar.services.filter(s => s.gymId === gymId && s.active && (!publicPortal || s.public));
+  const allowsService = (s:AppData["calendar"]["services"][number]) => s.gymId===gymId&&s.active&&(!publicPortal||s.public)&&
+    (!scope?.serviceIds.length||scope.serviceIds.includes(s.id))&&(!scope?.type||!isTrial(scope.type)||(s.trial&&s.freeTrial===(scope.type==="prueba_gratis")));
+  const services = data.calendar.services.filter(allowsService);
   const service = services.find(s => s.id === serviceId);
   const session = data.calendar.sessions.find(s => s.id === sessionId && s.gymId === gymId);
   const at = nowISO();
   const bookingTypesForService = Object.entries(bookingTypes).filter(([id]) => id === "prueba_gratis" ? service?.trial && service.freeTrial :
     id === "prueba_pago" ? service?.trial && !service.freeTrial : id !== "personal" || service?.mode === "individual");
-  const slots = service ? availableSessions(data, { gymId, serviceId, at, day: day || undefined, type, leadId }) : [];
+  function eligible(current:AppData,s:Session,checkCapacity:boolean) {
+    if(!scope)return true;
+    const time=localTime(s.startAt,config?.timeZone), date=localDay(s.startAt,config?.timeZone);
+    return (!scope.trainerIds.length||scope.trainerIds.includes(s.trainerId))&&(!scope.weekdays.length||scope.weekdays.includes(weekday(date)))&&
+      (!scope.from||time>=scope.from)&&(!scope.to||time<scope.to)&&(!checkCapacity||!isTrial(type)||occupancy(current,s,at).availableTrial>=scope.testSeats);
+  }
+  const slots = service ? availableSessions(data, { gymId, serviceId, at, day: day || undefined, type, leadId }).filter(s=>eligible(data,s,true)) : [];
   const slotDays = [...new Set(slots.map(s => localDay(s.startAt, config.timeZone)))];
   const full = day && service?.waitlist && config.policy.waitlist ? data.calendar.sessions.filter(s => s.gymId === gymId && s.serviceId === serviceId &&
-    s.startAt > at && s.status === "programada" && localDay(s.startAt, config.timeZone) === day && !slots.includes(s) &&
+    s.startAt > at && s.status === "programada" && localDay(s.startAt, config.timeZone) === day && !slots.includes(s) && eligible(data,s,false) &&
     (type.startsWith("prueba") ? s.trialCapacity > 0 && !occupancy(data, s, at).availableTrial : !occupancy(data, s, at).available)) : [];
   const ready = phase === "Servicio" ? serviceId : phase === "Fecha" ? day : phase === "Horario" ? sessionId : true;
 
   function submit() {
-    if (!session || !service || (publicPortal ? !name.trim() || !(email.trim() || phone.trim()) || !terms : !leadId)) {
+    if (!session || !service || (publicPortal ? (!fixedLeadId&&(!name.trim()||!(email.trim()||phone.trim())))||!terms : !leadId)) {
       setError("Completa los datos de contacto y la aceptación de condiciones."); return;
     }
     const selected = session, serviceName = service.name;
+    if(attribution&&publicPortal&&!fixedLeadId&&((email&&!/^[^\s@]+@[^\s@]+\.(?:invalid|example|test)$/i.test(email.trim()))||
+      (phone&&!/^(?:34)?000\d{6}$/.test(phone.replace(/[\s()+-]/g,""))))) {setError("Usa solo datos ficticios. Ejemplo: ana@example.invalid o +34 000 000 123.");return;}
     const id = uid("booking");
     const apply = (current: AppData): CalendarResult => {
       let next = current;
       let contactId = leadId;
-      if (publicPortal) {
+      const currentSession=current.calendar.sessions.find(s=>s.id===selected.id&&s.gymId===gymId);
+      if(!currentSession||!eligible(current,currentSession,!wait))return {data:current,error:"La sesión ya no cumple las condiciones de la página."};
+      if (publicPortal && !fixedLeadId) {
         const normalizedPhone = phone.replace(/\D/g, "");
         const existing = current.leads.find(l => l.gymId === gymId && !l.archivedAt &&
           ((email.trim() && l.email.toLowerCase() === email.trim().toLowerCase()) || (normalizedPhone && l.phone.replace(/\D/g, "") === normalizedPhone)));
@@ -92,7 +106,7 @@ export function BookingWizard({ data, update, gymId, leadId: fixedLeadId, sessio
         }
       }
       const outcome = wait ? joinWaiting(next, { id, gymId, serviceId, sessionId: selected.id, leadId: contactId, type, createdAt: at,
-        priority: 1, alternative: notes, state: "espera" }) : reserve(next, { id, gymId, sessionId: selected.id, leadId: contactId, type, source, at, notes, accepted: publicPortal && terms });
+        priority: 1, alternative: notes, state: "espera" }) : reserve(next, { id, gymId, sessionId: selected.id, leadId: contactId, type, source, at, notes, accepted: publicPortal && terms,attribution,forcePending:scope?.manual });
       return outcome.error ? { data: current, error: outcome.error } : outcome;
     };
     const outcome = apply(data);
@@ -117,7 +131,7 @@ export function BookingWizard({ data, update, gymId, leadId: fixedLeadId, sessio
       className={index === step ? "font-bold text-[var(--brand)]" : quiet}>{index + 1}. {label}</li>)}</ol>
     {phase === "Servicio" && <div className="grid gap-2">
       {services.map(item => <button key={item.id} type="button" aria-pressed={serviceId === item.id} onClick={() => {
-        setServiceId(item.id); setSessionId(""); setDay(""); setType(item.trial ? item.freeTrial ? "prueba_gratis" : "prueba_pago" : item.mode === "individual" ? "personal" : "grupal");
+        setServiceId(item.id); setSessionId(""); setDay(""); setType(scope?.type||(item.trial ? item.freeTrial ? "prueba_gratis" : "prueba_pago" : item.mode === "individual" ? "personal" : "grupal"));
       }} className="rounded-xl border p-3 text-left aria-pressed:border-[var(--brand)] aria-pressed:bg-[var(--brand-soft)]">
         <strong className="block text-sm">{item.name}</strong><span className={`text-xs ${quiet}`}>{item.duration} min · {item.trial ? item.freeTrial ? "Prueba gratuita" : "Prueba " + price(item.trialPrice, config.currency) : price(item.price, config.currency)}</span>
       </button>)}
@@ -148,11 +162,11 @@ export function BookingWizard({ data, update, gymId, leadId: fixedLeadId, sessio
         <p className={quiet}>{service.terms} {service.cancellation}</p></div>
       {!fixedLeadId && !publicPortal && <Field label="Contacto"><select className={control} value={leadId} onChange={e => setLeadId(e.target.value)} required><option value="">Seleccionar contacto</option>
         {data.leads.filter(l => l.gymId === gymId && !l.archivedAt).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></Field>}
-      {publicPortal ? <><Field label="Nombre ficticio"><input className={control} value={name} onChange={e => setName(e.target.value)} required /></Field>
+      {publicPortal ? <>{!fixedLeadId&&<><Field label="Nombre ficticio"><input className={control} value={name} onChange={e => setName(e.target.value)} required /></Field>
         <div className="grid gap-3 sm:grid-cols-2"><Field label="Correo ficticio"><input className={control} type="email" value={email} onChange={e => setEmail(e.target.value)} /></Field>
-          <Field label="Teléfono ficticio"><input className={control} type="tel" value={phone} onChange={e => setPhone(e.target.value)} /></Field></div>
+          <Field label="Teléfono ficticio"><input className={control} type="tel" value={phone} onChange={e => setPhone(e.target.value)} /></Field></div></>}
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" required checked={terms} onChange={e => setTerms(e.target.checked)} /> Acepto las condiciones de la reserva.</label>
-        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> Acepto comunicaciones comerciales de demostración (opcional).</label></> :
+        {!fixedLeadId&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> Acepto comunicaciones comerciales de demostración (opcional).</label>}</> :
         <Field label={wait ? "Horarios alternativos" : "Notas"}><input className={control} value={notes} onChange={e => setNotes(e.target.value)} /></Field>}
     </>}
     {error && <p role="alert" className="rounded-lg bg-red-500/10 p-2 text-sm text-red-700 dark:text-red-300">{error}</p>}

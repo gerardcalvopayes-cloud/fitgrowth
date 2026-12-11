@@ -28,6 +28,22 @@ El motor valida horarios del gimnasio, disponibilidades, bloqueos, solapamientos
 
 Las modificaciones se conservan en este navegador. Los recordatorios avanzan mediante un reloj virtual. El proveedor de calendario es simulado y el contrato de reservas deja la validación transaccional para un futuro repositorio compartido. Usa exclusivamente datos ficticios en el portal.
 
+## Landing pages y formularios de demostración
+
+1. Abre **Landing pages**, crea un borrador y selecciona un gimnasio. Puedes elegir una plantilla, previsualizar tamaños y publicar una versión local.
+2. Prueba los ejemplos incluidos en `/p/urban-training/clase-gratuita`, `/p/balance-studio/pilates-reformer` y `/p/power-club/reto-21-dias`.
+3. Usa un correo como `ana@example.invalid` y un teléfono como `+34 000 000 123`. Si quieres comprobar la bienvenida de WhatsApp de ejemplo, marca su autorización explícita.
+4. Comprueba el contacto, el historial y la procedencia en **CRM**. Elige un horario en el bloque de reservas y acepta sus condiciones para comprobar la atribución de la reserva.
+5. En **Landing pages → Probar captación**, simula una visita y un alta ficticia. Guarda el recorrido solo si quieres incorporarlo a los datos generales del mismo navegador.
+
+Visitas y formularios iniciados se cuentan una vez por página, versión y sesión local. Los envíos completados conservan su propio historial. Los contactos son identificadores CRM únicos por filtro. La conversión de visita a contacto divide contactos únicos entre visitas. La conversión a reserva divide los contactos con una reserva vigente entre los contactos captados. La conversión a socio requiere un alta posterior a un envío. Los costes dividen el gasto disponible de las campañas asociadas entre los resultados y pueden quedar sin datos. El histórico ficticio se presenta por separado.
+
+El CRM cuenta contactos activos por etapa en todo el historial. El Dashboard cuenta reservas por fecha de sesión dentro del periodo y distingue las próximas. La conversión del Dashboard usa la cohorte captada en el periodo. Las reservas históricas sin vínculo verificable se conservan sin asignar a una sesión.
+
+Los ejemplos vienen con el código. Los borradores, publicaciones personalizadas, formularios y métricas se guardan en localStorage. Los archivos seleccionados en el editor se comprimen y se guardan en IndexedDB. No hay un receptor de formularios reales en servidor ni almacenamiento compartido.
+
+Fotografías ilustrativas bajo [licencia Pexels](https://www.pexels.com/license/). [Funcional](https://www.pexels.com/photo/young-ethnic-fit-woman-in-group-training-with-dumbbells-3768696/), [Pilates](https://www.pexels.com/photo/woman-practicing-pilates-on-reformer-in-studio-31509827/) y [Fuerza](https://www.pexels.com/photo/people-working-out-in-the-gym-9958670/).
+
 ## Conversaciones de demostración
 
 En **Conversaciones → Simulador de captación**, elige un escenario e inicia una sesión con un contacto ficticio. Para demostrar la secuencia comercial, selecciona **No responde al primer mensaje**, conserva el consentimiento ficticio y avanza el reloj desde la **Vista de agencia**.
