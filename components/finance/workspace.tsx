@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Download, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/providers/app-provider";
+import { useUrlSection } from "@/components/layout/use-url-section";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, input, Options, Panel, downloadText } from "@/components/marketing/shared";
@@ -30,8 +31,9 @@ export function FinanceWorkspace() {
   const { data, hydrated, shared, selectedGymId, setSelectedGymId, saveData } = useApp();
   const [at] = useState(() => localDay(new Date().toISOString()));
   const [period, setPeriod] = useState(() => monthPeriod(at.slice(0,7)));
-  const [section, setSection] = useState<typeof sections[number]>("Resumen financiero");
-  const gymId = data.gyms.some(g => g.id === selectedGymId) ? selectedGymId : "all";
+  const [section, setSection] = useUrlSection(sections,"Resumen financiero");
+  const gyms = data.gyms.filter(g => g.status !== "archivado");
+  const gymId = gyms.some(g => g.id === selectedGymId) ? selectedGymId : "all";
   const finance = useMemo(() => withFinance(data, at), [data,at]);
   const save: SaveFinance = async update => {
     try { return await saveData(current => ({ ...current, finance: update(withFinance(current,at),current) })); }
@@ -64,11 +66,11 @@ export function FinanceWorkspace() {
       }}><Download className="size-4"/>Exportar economía CSV</Button>
     </header>
     <Sections values={sections} value={section} onChange={setSection} label="Sección económica"/>
-    {scopedControl && <Panel title="Ámbito económico"><div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
+    {scopedControl ? <Panel title="Ámbito económico"><div className="grid gap-3 p-4 min-[400px]:grid-cols-2 sm:grid-cols-3">
       <Field label="Cliente / gimnasio"><select className={input} value={gymId} onChange={e => setSelectedGymId(e.target.value)}>
-        <option value="all">Agencia completa</option><Options values={data.gyms}/></select></Field>
+        <option value="all">Agencia completa</option><Options values={gyms}/></select></Field>
       {periodControl && <Dates value={period} onChange={setPeriod}/>}
-    </div></Panel>}
+    </div></Panel> : gymId !== "all" && <p className="text-sm text-[var(--muted-foreground)]">Esta sección utiliza datos globales de la agencia. La exportación sigue el gimnasio y las fechas seleccionados.</p>}
     {hydrated ? <View key={section} {...{data,finance,period,gymId,at,save}}/> : <p role="status">Cargando gestión económica…</p>}
   </div>;
 }

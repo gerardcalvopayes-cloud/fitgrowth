@@ -11,7 +11,6 @@ import { uid } from "@/lib/crm";
 import { gymReference,newBlock } from "@/lib/landing/templates";
 import { pagePath,publishPage,variantContent } from "@/lib/landing/content";
 import { shareMedia } from "@/lib/landing/share-media";
-import { isLiveForm } from "@/lib/shared/public-landing";
 import { blockTypes,pageStates,type BlockType,type Device,type LandingBlock,type LandingContent,type LandingPage } from "@/lib/landing/model";
 import type { AppData,Gym } from "@/lib/types";
 import { LandingRenderer } from "./renderer";
@@ -178,7 +177,7 @@ export function LandingEditor({data,gym,page,save,close,shared}:Props) {
       <div className="mt-4"><PreviewFrame device={device}><LandingRenderer data={data} gym={gym} content={variantContent(content,variant)} device={device}/></PreviewFrame></div>
     </DialogContent></Dialog>
     <Dialog open={publish} onOpenChange={setPublish}><DialogContent className="max-w-lg"><DialogTitle>{shared?"Publicar página":"Publicar versión de demostración"}</DialogTitle>
-      {shared&&<p className="text-sm">{isLiveForm(content.form)&&(!content.experiment?.b.form||isLiveForm(content.experiment.b.form))?"El formulario admitirá datos de contacto y guardará los envíos en el CRM compartido.":"El enlace será público. Para aceptar datos reales, completa el aviso, el propósito, la versión y la URL HTTPS de la política en el formulario."}</p>}
+      {shared&&<p className="text-sm">El enlace será público y el CRM compartido guardará los envíos de demostración. Usa datos ficticios.</p>}
       <DialogDescription>La publicación personalizada se guarda en este navegador. Los ejemplos incluidos en la aplicación están disponibles desde otros dispositivos.</DialogDescription>
       <div className="mt-4 grid gap-3"><Field label="Programar publicación local (opcional)"><input type="datetime-local" value={schedule} className={fieldClass} onChange={e=>setSchedule(e.target.value)}/></Field>
         {errors.length>0&&<ul role="alert" className="list-disc space-y-1 pl-4 text-sm text-red-600 dark:text-red-300">{errors.map(e=><li key={e}>{e}</li>)}</ul>}

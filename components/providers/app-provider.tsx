@@ -2,10 +2,14 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import Link from "next/link";
 import { toast } from "sonner";
-import { appStorage } from "@/lib/storage";
+import { appStorage, demoStorageKey, initialDemoWorkspace, LocalWorkspaceConflict, type LocalWorkspace } from "@/lib/storage";
 import { createDemoData } from "@/lib/mock-data";
+import { defaultStagesForGym } from "@/lib/crm";
 import { reconcileFollowUps } from "@/lib/messaging";
+import { defaultAssistant, defaultChannel, defaultSequence } from "@/lib/messaging-data";
+import { channels } from "@/lib/messaging-types";
 import { routeAppChanges } from "@/lib/automations/events";
 import { withCalendar } from "@/lib/calendar/seed";
 import { reconcileReminders } from "@/lib/calendar/reminders";
@@ -17,11 +21,19 @@ type Updater = (current: AppData) => AppData;
 
 type ContextValue = {
   data: AppData; hydrated: boolean; shared: boolean; selectedGymId: string; selectedGym: Gym | undefined;
-  setSelectedGymId: (id: string) => void; addGym: (gym: Gym) => void; updateGym: (gym: Gym) => void;
-  archiveGym: (id: string) => void; resetDemo: () => void; updateData: (updater: Updater) => void;
+  setSelectedGymId: (id: string) => void; addGym: (gym: Gym) => Promise<boolean>; updateGym: (gym: Gym) => Promise<boolean>;
+  archiveGym: (id: string) => void; resetDemo: () => boolean; updateData: (updater: Updater) => void;
   saveData: (updater: Updater) => Promise<boolean>; signOut: () => void;
+  localIssue: "corrupt" | "unavailable" | null; hasLocalCheckpoint: boolean;
+  replaceDemo: (data: AppData) => boolean; restoreCheckpoint: () => boolean; retryLocal: () => void;
 };
 const AppContext = createContext<ContextValue | null>(null);
+
+const selectedGymKey = "fitgrowth_selected_gym";
+const readGymPreference = () => {
+  try { return window.localStorage.getItem(selectedGymKey) ?? "all"; }
+  catch { return "all"; }
+};
 
 export function AppProvider({ children, shared }: { children: React.ReactNode; shared: boolean }) {
   const pathname = usePathname();
@@ -34,9 +46,32 @@ export function AppProvider({ children, shared }: { children: React.ReactNode; s
   const [access, setAccess] = useState<"loading" | "ready" | "locked" | "failed">("loading");
   const [hydrated, setHydrated] = useState(false);
   const [portalData, setPortalData] = useState<AppData>();
+  const [localIssue, setLocalIssue] = useState<ContextValue["localIssue"]>(null);
+  const [hasLocalCheckpoint, setHasLocalCheckpoint] = useState(false);
+  const localWorkspace = useRef<LocalWorkspace | undefined>(undefined);
   const localPortal = shared && pathname.startsWith("/reservar/");
   const [selectedGymId, setSelectedGymIdState] = useState("all");
   const replace = useCallback((next: AppData) => { current.current = next; setData(next); }, []);
+  const acceptLocal = useCallback((workspace: LocalWorkspace) => {
+    localWorkspace.current = workspace;
+    setLocalIssue(workspace.status === "ready" ? null : workspace.status);
+    if (localPortal) setPortalData(workspace.status === "ready" ? workspace.data : undefined);
+    else {
+      if (workspace.status === "ready") replace(workspace.data);
+      setHydrated(workspace.status === "ready");
+    }
+  }, [localPortal, replace]);
+  const retryLocal = useCallback(() => {
+    let workspace = appStorage.read();
+    if (workspace.status === "ready" && workspace.raw === null) {
+      try { workspace = appStorage.write(workspace.data, workspace); }
+      catch (error) {
+        workspace = error instanceof LocalWorkspaceConflict ? appStorage.read() : { status: "unavailable", raw: null };
+      }
+    }
+    acceptLocal(workspace);
+    setHasLocalCheckpoint(Boolean(appStorage.readCheckpoint()));
+  }, [acceptLocal]);
   const reload = useCallback(async (background = false) => {
     try {
       const requestRevision = revision.current;
@@ -56,15 +91,12 @@ export function AppProvider({ children, shared }: { children: React.ReactNode; s
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       if (demoResults) return;
-      setSelectedGymIdState(localStorage.getItem("fitgrowth_selected_gym") ?? "all");
+      setSelectedGymIdState(readGymPreference());
       if (privatePanel) { void reload(); return; }
-      if (localPortal) { setPortalData(appStorage.load()); return; }
-      if (shared) return;
-      replace(appStorage.load());
-      setHydrated(true);
+      if (!shared || localPortal) retryLocal();
     });
     return () => cancelAnimationFrame(frame);
-  }, [demoResults, localPortal, privatePanel, reload, replace, shared]);
+  }, [demoResults, localPortal, privatePanel, reload, retryLocal, shared]);
   useEffect(() => {
     if (!privatePanel || access !== "ready") return;
     const refresh = () => { if (document.visibilityState === "visible") void reload(true); };
@@ -72,9 +104,33 @@ export function AppProvider({ children, shared }: { children: React.ReactNode; s
     window.addEventListener("focus", refresh);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
   }, [privatePanel, access, reload]);
-  useEffect(() => { if (!demoResults && !shared && hydrated) appStorage.save(data); }, [data, demoResults, hydrated, shared]);
-  useEffect(() => { if (localPortal && portalData) appStorage.save(portalData); }, [localPortal, portalData]);
-  const setSelectedGymId = useCallback((id: string) => { setSelectedGymIdState(id); localStorage.setItem("fitgrowth_selected_gym", id); }, []);
+  useEffect(() => {
+    if (demoResults || shared && !localPortal) return;
+    const synchronize = (event: StorageEvent) => { if (event.key === demoStorageKey || event.key === null) acceptLocal(appStorage.read()); };
+    window.addEventListener("storage", synchronize);
+    return () => window.removeEventListener("storage", synchronize);
+  }, [acceptLocal, demoResults, localPortal, shared]);
+  const setSelectedGymId = useCallback((id: string) => {
+    setSelectedGymIdState(id);
+    try { window.localStorage.setItem(selectedGymKey, id); } catch { /* The preference remains valid in this tab. */ }
+  }, []);
+  const storeLocal = useCallback((next: AppData, baseline: LocalWorkspace, protect = false) => {
+    try {
+      acceptLocal(appStorage.write(next, baseline, protect));
+      if (protect) setHasLocalCheckpoint(Boolean(appStorage.readCheckpoint()));
+      return true;
+    } catch (error) {
+      if (error instanceof LocalWorkspaceConflict) {
+        retryLocal();
+        toast.error(error.message);
+      } else {
+        toast.error(protect
+          ? "No se pudo conservar una copia de recuperación o aplicar el cambio. Los datos activos siguen guardados."
+          : "No se pudo guardar en el navegador. Revisa el espacio disponible. Los datos anteriores se mantienen.");
+      }
+      return false;
+    }
+  }, [acceptLocal, retryLocal]);
   const saveData = useCallback((updater: Updater): Promise<boolean> => {
     const at = new Date().toISOString();
     const apply = (before: AppData) => {
@@ -83,8 +139,15 @@ export function AppProvider({ children, shared }: { children: React.ReactNode; s
       const routed = reconcileFollowUps(routeAppChanges(before, renewApprovals(before, next, at), at), at);
       return routed.bookings !== before.bookings || routed.calendar.settings !== before.calendar.settings ? reconcileReminders(routed) : routed;
     };
-    if (!shared) { replace(apply(current.current)); return Promise.resolve(true); }
-    if (localPortal) { setPortalData(before => apply(before ?? createDemoData())); return Promise.resolve(true); }
+    if (!shared || localPortal) {
+      const workspace = localWorkspace.current;
+      if (workspace?.status !== "ready") {
+        toast.error("El almacenamiento local necesita revisión. Los cambios no se han aplicado.");
+        return Promise.resolve(false);
+      }
+      const next = apply(workspace.data);
+      return Promise.resolve(next === workspace.data || storeLocal(next, workspace));
+    }
     const operation = queue.current.then(async () => {
       const baseRevision = revision.current;
       if (!privatePanel || baseRevision === null) return false;
@@ -108,16 +171,52 @@ export function AppProvider({ children, shared }: { children: React.ReactNode; s
     }).catch(() => { toast.error("No se pudieron guardar los cambios."); return false; });
     queue.current = operation;
     return operation;
-  }, [localPortal, privatePanel, reload, replace, shared]);
+  }, [localPortal, privatePanel, reload, replace, shared, storeLocal]);
   const updateData = useCallback((updater: Updater) => { void saveData(updater); }, [saveData]);
-  const addGym = useCallback((gym: Gym) => { void saveData(prev => withCalendar({ ...prev, gyms: [gym, ...prev.gyms] })).then(saved => { if (saved) toast.success("Gimnasio creado"); }); }, [saveData]);
-  const updateGym = useCallback((gym: Gym) => { void saveData(prev => ({ ...prev, gyms: prev.gyms.map(item => item.id === gym.id ? gym : item) })).then(saved => { if (saved) toast.success("Cambios guardados"); }); }, [saveData]);
+  const addGym = useCallback(async (gym: Gym) => {
+    const saved = await saveData(prev => withCalendar({
+      ...prev,
+      gyms: [gym, ...prev.gyms],
+      pipelineStages: [...prev.pipelineStages, ...defaultStagesForGym(gym.id).filter(stage =>
+        !prev.pipelineStages.some(existing => existing.id === stage.id))],
+      messaging: {
+        ...prev.messaging,
+        channels: [...prev.messaging.channels, ...channels.filter(channel => !prev.messaging.channels.some(
+          existing => existing.gymId === gym.id && existing.channel === channel)).map(channel => defaultChannel(gym, channel))],
+        assistants: prev.messaging.assistants.some(assistant => assistant.gymId === gym.id)
+          ? prev.messaging.assistants : [...prev.messaging.assistants, defaultAssistant(gym, prev.gyms.length)],
+        sequences: prev.messaging.sequences.some(sequence => sequence.gymId === gym.id)
+          ? prev.messaging.sequences : [...prev.messaging.sequences, defaultSequence(gym.id)],
+      },
+    }));
+    if (saved) toast.success("Gimnasio creado");
+    return saved;
+  }, [saveData]);
+  const updateGym = useCallback(async (gym: Gym) => {
+    const saved = await saveData(prev => ({ ...prev, gyms: prev.gyms.map(item => item.id === gym.id ? gym : item) }));
+    if (saved) toast.success("Cambios guardados");
+    return saved;
+  }, [saveData]);
   const archiveGym = useCallback((id: string) => { void saveData(prev => ({ ...prev, gyms: prev.gyms.map(gym => gym.id === id ? { ...gym, status: "archivado" as const } : gym) })).then(saved => {
     if (saved) { if (selectedGymId === id) setSelectedGymId("all"); toast.success("Gimnasio archivado"); }
   }); }, [saveData, selectedGymId, setSelectedGymId]);
+  const replaceDemo = useCallback((next: AppData) => {
+    const workspace = localWorkspace.current;
+    if (shared || !workspace) return false;
+    const saved = storeLocal(next, workspace, true);
+    if (saved) setSelectedGymId("all");
+    return saved;
+  }, [shared, storeLocal, setSelectedGymId]);
   const resetDemo = useCallback(() => {
-    if (!shared) { replace(appStorage.reset()); setSelectedGymId("all"); toast.success("Datos de demostración restablecidos"); }
-  }, [replace, shared, setSelectedGymId]);
+    const saved = replaceDemo(initialDemoWorkspace());
+    if (saved) toast.success("Datos de demostración restablecidos");
+    return saved;
+  }, [replaceDemo]);
+  const restoreCheckpoint = useCallback(() => {
+    if (shared) return false;
+    const checkpoint = appStorage.readCheckpoint();
+    return checkpoint !== null && replaceDemo(checkpoint);
+  }, [replaceDemo, shared]);
   const signOut = useCallback(() => {
     void fetch("/api/shared/session", {method:"DELETE"}).then(response => {
       if (!response.ok) throw new Error();
@@ -127,13 +226,28 @@ export function AppProvider({ children, shared }: { children: React.ReactNode; s
       setHydrated(false);
     }).catch(() => toast.error("No se pudo cerrar la sesión."));
   }, [replace]);
-  const value = useMemo(() => ({
-    data: localPortal && portalData ? portalData : data, hydrated: localPortal ? Boolean(portalData) : hydrated, shared,
-    selectedGymId, selectedGym: data.gyms.find(g => g.id === selectedGymId), setSelectedGymId, addGym, updateGym, archiveGym, resetDemo, updateData, saveData, signOut,
-  }), [data, hydrated, localPortal, portalData, shared, selectedGymId, setSelectedGymId, addGym, updateGym, archiveGym, resetDemo, updateData, saveData, signOut]);
+  const value = useMemo(() => {
+    const visibleData = localPortal && portalData ? portalData : data;
+    const selectedGym = visibleData.gyms.find(g => g.id === selectedGymId && g.status !== "archivado");
+    return {
+      data: visibleData, hydrated: localPortal ? Boolean(portalData) : hydrated, shared,
+      selectedGymId: selectedGym?.id ?? "all", selectedGym, setSelectedGymId, addGym, updateGym, archiveGym,
+      resetDemo, updateData, saveData, signOut, localIssue, hasLocalCheckpoint, replaceDemo, restoreCheckpoint, retryLocal,
+    };
+  }, [data, hydrated, localPortal, portalData, shared, selectedGymId, setSelectedGymId, addGym, updateGym, archiveGym, resetDemo, updateData, saveData, signOut, localIssue, hasLocalCheckpoint, replaceDemo, restoreCheckpoint, retryLocal]);
   if (privatePanel && access !== "ready") {
     if (access === "loading") return <p className="p-6" role="status">Cargando el espacio de equipo…</p>;
     return <WorkspaceAccess failed={access === "failed"} onSuccess={() => void reload()} />;
+  }
+  if ((!shared || localPortal) && !demoResults && localIssue && pathname !== "/configuracion") {
+    return <main className="mx-auto max-w-lg space-y-3 p-6">
+      <h1 className="text-xl font-bold">Los datos locales requieren revisión</h1>
+      <p role="alert">{localIssue === "corrupt"
+        ? "La aplicación no puede leer los datos guardados. El contenido original sigue en este navegador."
+        : "El navegador no permite utilizar el almacenamiento local. Revisa los permisos o el espacio disponible."}</p>
+      {shared ? <button className="text-[var(--brand)] underline" onClick={retryLocal}>Reintentar</button>
+        : <Link className="text-[var(--brand)] underline" href="/configuracion">Abrir recuperación de datos</Link>}
+    </main>;
   }
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

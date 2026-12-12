@@ -4,7 +4,7 @@
 
 :root {
   --background: #f5f7fb; --surface: #ffffff; --surface-strong: #eef2f8; --foreground: #111827;
-  --muted-foreground: #64748b; --border: #dfe5ee; --brand: #176bff; --brand-hover: #0758df;
+  --muted-foreground: #5c6e86; --border: #dfe5ee; --brand: #176bff; --brand-hover: #0758df;
   --brand-soft: rgba(23,107,255,.15); --sidebar: #0c1424; --sidebar-foreground: #eef4ff;
 }
 .dark {
@@ -13,8 +13,8 @@
   --brand-soft: rgba(59,130,246,.18); --sidebar: #070b13; --sidebar-foreground: #f4f7fb;
 }
 *, *::before, *::after { box-sizing: border-box; border-color: var(--border); }
-html { background: var(--background); overflow-x: hidden; }
-body { margin: 0; overflow-x: hidden; background: var(--background); color: var(--foreground); font-family: Inter, ui-sans-serif, "Segoe UI", sans-serif; font-feature-settings: "tnum" 1, "cv02" 1; }
+html { background: var(--background); overflow-x: clip; }
+body { margin: 0; overflow-x: clip; background: var(--background); color: var(--foreground); font-family: Inter, ui-sans-serif, "Segoe UI", sans-serif; font-feature-settings: "tnum" 1, "cv02" 1; }
 ::selection { background: var(--brand); color: white; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted-foreground) 38%, transparent); border: 3px solid transparent; border-radius: 999px; background-clip: padding-box; }

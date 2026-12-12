@@ -13,8 +13,9 @@ export function commercialHistory(data: AppData) {
   const signupDate = (lead: Lead) => {
     const wins = (events.get(lead.id) ?? []).flatMap(event => {
       const stage = stages.get(event.metadata?.to ?? "");
-      return event.gymId === lead.gymId && event.type === "stage_changed" && stage?.gymId === lead.gymId &&
-        stage.semantic === "won" && event.createdAt >= lead.createdAt ? [event.createdAt] : [];
+      const verified = event.metadata?.toSemantic === "won" || (event.metadata?.toSemantic === undefined && stage?.gymId === lead.gymId && stage.semantic === "won");
+      return event.gymId === lead.gymId && event.type === "stage_changed" && (!stage || stage.gymId === lead.gymId) &&
+        verified && event.createdAt >= lead.createdAt ? [event.createdAt] : [];
     });
     if (lead.convertedAt && lead.convertedAt >= lead.createdAt) wins.push(lead.convertedAt);
     return wins.sort()[0];
@@ -24,7 +25,10 @@ export function commercialHistory(data: AppData) {
     const updated = lead.updatedAt.slice(0,10) <= day;
     const recent = known.filter(a => a.type === "stage_changed").sort((a,b) => b.createdAt.localeCompare(a.createdAt))[0];
     const previous = stages.get(recent?.metadata?.to ?? "");
-    const stage = updated ? lead.stage : previous?.gymId === lead.gymId ? stageToLegacy(previous) : "nuevo";
+    const recorded = recent?.metadata?.toLegacy;
+    const stage = updated ? lead.stage :
+      recorded === "nuevo" || recorded === "contactado" || recorded === "reserva" || recorded === "prueba" || recorded === "socio" || recorded === "perdido" ? recorded :
+      previous?.gymId === lead.gymId ? stageToLegacy(previous) : "nuevo";
     const snapshot = { ...lead,stage,score:updated ? lead.score : 0 };
     const convertedAt = signupDate(lead);
     const signup = Boolean(convertedAt && convertedAt.slice(0,10) <= day);

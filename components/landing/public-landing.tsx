@@ -22,7 +22,7 @@ export function PublicLanding({gymSlug,slug}:{gymSlug:string;slug:string}) {
 }
 
 function PublicPublished({gym,page,version}:{gym:Gym;page:LandingPage;version:LandingVersion}) {
-  const {data,updateData}=useApp();
+  const {data,updateData,saveData}=useApp();
   const [attribution,setAttribution]=useState<CampaignAttribution>();
   useEffect(()=>{
     if(attribution)return;
@@ -37,12 +37,15 @@ function PublicPublished({gym,page,version}:{gym:Gym;page:LandingPage;version:La
   },[page,version,data,updateData,attribution]);
   const content=variantContent(version.content,attribution?.variant??"A");
   useEffect(()=>{document.title=(content.seoTitle||content.title)+" · FitGrowth";},[content.seoTitle,content.title]);
-  const capture:CaptureAction=(values,marketing)=>{
+  const capture:CaptureAction=async (values,marketing)=>{
     if(!attribution)return {error:"Espera a que se cargue el formulario."};
     const input={id:uid("form"),at:new Date().toISOString(),attribution,values,marketing};
-    const result=submitForm(data,input);
-    if(!result.error&&result.data!==data)updateData(d=>d===data?result.data:submitForm(d,input).data);
-    return result;
+    let result: ReturnType<typeof submitForm> | undefined;
+    const saved=await saveData(current=>{
+      result=submitForm(current,input);
+      return result.data;
+    });
+    return saved && result ? result : {error:"No se pudo guardar la solicitud. Revisa el almacenamiento y vuelve a intentarlo."};
   };
   return <main><LandingRenderer data={data} gym={gym} content={content} attribution={attribution}
     update={attribution?updateData:undefined} onSubmit={capture} onStart={()=>{if(attribution)updateData(d=>recordVisit(d,attribution,new Date().toISOString(),"start"));}}/></main>;

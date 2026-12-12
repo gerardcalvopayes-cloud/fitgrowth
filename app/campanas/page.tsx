@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect,useMemo,useState } from "react";
+import { useEffect,useMemo,useRef,useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowDownToLine, BarChart3, CalendarDays, ClipboardCheck, Compass, FlaskConical, Images, LayoutDashboard, Megaphone, Plug, Plus, Radar, Users, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,12 +32,14 @@ const timeframe=()=>{const until=new Date().toISOString().slice(0,10);return {si
 
 export default function CampaignsPage(){
   const {data:app,hydrated,shared,selectedGymId,setSelectedGymId,saveData}=useApp();
+  const search=useSearchParams().toString();
+  const appliedQuery=useRef<string>(null);
   const [section,setSection]=useState<Section>("Resumen"),[editing,setEditing]=useState<Campaign>(),[selected,setSelected]=useState("");
   const [period,setPeriod]=useState<MarketingScope>(timeframe);
   const [at]=useState(()=>new Date().toISOString());
   const data=useMemo(()=>withMarketing(app,at.slice(0,10)),[app,at]);
-  const gyms=data.gyms.filter(g=>g.status==="activo");
-  const defaultGym=selectedGymId==="all"?gyms[0]?.id:selectedGymId;
+  const gyms=data.gyms.filter(g=>g.status!=="archivado");
+  const defaultGym=selectedGymId==="all"?gyms.find(g=>g.status==="activo")?.id??gyms[0]?.id:selectedGymId;
   const save:MarketingProps["save"]=async fn=>{
     try {return await saveData(current=>fn(withMarketing(current,at.slice(0,10))));}
     catch(error){toast.error(error instanceof Error?error.message:"No se pudieron guardar los cambios de marketing.");return false;}
@@ -45,43 +48,65 @@ export default function CampaignsPage(){
     (selectedGymId==="all"||c.gymId===selectedGymId))?period.campaignId:undefined};
   const panel:MarketingProps={data,gymId:selectedGymId,at,scope,save};
   const selectedCampaign=data.campaigns.find(c=>c.id===selected&&(selectedGymId==="all"||c.gymId===selectedGymId));
-  const go=(next:string)=>{if(sections.some(item=>item.label===next)){setSection(next as Section);setEditing(undefined);setSelected("");}};
-  const open=(id:string)=>{setSelected(id);setSection("Campañas");setEditing(undefined);};
+  const activeEditor=editing&&(selectedGymId==="all"||editing.gymId===selectedGymId)?editing:undefined;
+  function go(next:string) {
+    const target=sections.find(item=>item.label===next)?.label;
+    if(!target)return;
+    const url=new URL(location.href);
+    if(target==="Resumen")url.searchParams.delete("seccion");
+    else url.searchParams.set("seccion",target);
+    appliedQuery.current=url.searchParams.toString();
+    if(url.href!==location.href)history.pushState(null,"",url);
+    setSection(target);setEditing(undefined);setSelected("");
+  }
+  const open=(id:string)=>{go("Campañas");setSelected(id);};
   function newWithOpportunity(opportunity:{gymId:string;serviceId:string;name:string;days?:number[];morning?:number}){
     setSelectedGymId(opportunity.gymId);
-    setSection("Campañas");setSelected("");
+    go("Campañas");
     const campaign=newCampaign(opportunity.gymId,data.users[0]?.id??"",at);
     setEditing({...campaign,name:"Oportunidad · "+opportunity.name,marketing:{...campaign.marketing!,objective:"Mejorar ocupación",serviceId:opportunity.serviceId,
       slot:{from:opportunity.morning?"06:00":"",to:opportunity.morning?"13:00":"",days:opportunity.days??[]}}});
   }
   useEffect(()=>{
-    if(!hydrated)return;
+    if(!hydrated||appliedQuery.current===search)return;
     const frame=requestAnimationFrame(()=>{
-      const query=new URLSearchParams(location.search);
+      const url=new URL(location.href);
+      const query=url.searchParams;
+      if(query.toString()!==search||appliedQuery.current===search)return;
+      appliedQuery.current=search;
       const target=query.get("seccion");
-      if(sections.some(item=>item.label===target))setSection(target as Section);
+      let nextSection=sections.find(item=>item.label===target)?.label??"Resumen";
+      setEditing(undefined);setSelected("");
       const campaign=query.get("campana");
-      if(campaign&&data.campaigns.some(c=>c.id===campaign)){
-        const c=data.campaigns.find(c=>c.id===campaign)!;setSelectedGymId(c.gymId);setSection("Campañas");setSelected(campaign);
+      const campaignRecord=data.campaigns.find(c=>c.id===campaign);
+      if(campaignRecord){
+        setSelectedGymId(campaignRecord.gymId);nextSection="Campañas";setSelected(campaignRecord.id);
       }
       if(query.get("oportunidad")==="1"){
         const gym=query.get("gym"),service=query.get("service");
         const slot=gym&&openings(data,gym,new Date().toISOString()).find(o=>o.serviceId===service&&o.seats>0);
-        setSection("Recomendaciones");
+        nextSection="Recomendaciones";
         if(slot) {
-          setSelectedGymId(slot.gymId);setSection("Campañas");setSelected("");
+          setSelectedGymId(slot.gymId);nextSection="Campañas";setSelected("");
           const draft=newCampaign(slot.gymId,data.users[0]?.id??"",at);
           setEditing({...draft,name:"Oportunidad · "+slot.name,marketing:{...draft.marketing!,objective:"Mejorar ocupación",serviceId:slot.serviceId,
             slot:{from:slot.morning?"06:00":"",to:slot.morning?"13:00":"",days:slot.days}}});
         }
+        query.delete("gym");query.delete("service");
       }
-      if(target||campaign||query.has("oportunidad"))history.replaceState(null,"",location.pathname);
+      setSection(nextSection);
+      if(campaign||query.has("oportunidad")){
+        query.delete("campana");query.delete("oportunidad");
+        query.set("seccion",nextSection);
+        appliedQuery.current=query.toString();
+        history.replaceState(null,"",url);
+      }
     });
     return ()=>cancelAnimationFrame(frame);
-  },[hydrated,data,at,setSelectedGymId]);
+  },[search,hydrated,data,at,setSelectedGymId]);
   if(!hydrated)return <div className="data-panel p-5 text-sm" role="status">Cargando el centro de marketing…</div>;
-  const begin=()=>{if(defaultGym){setSelected("");setSection("Campañas");setEditing(newCampaign(defaultGym,data.users[0]?.id??"",at));}};
-  const showPeriod=["Resumen","Campañas","Presupuestos","Estadísticas"].includes(section)&&!editing;
+  const begin=()=>{if(defaultGym){go("Campañas");setEditing(newCampaign(defaultGym,data.users[0]?.id??"",at));}};
+  const showPeriod=["Resumen","Campañas","Presupuestos","Estadísticas"].includes(section)&&!activeEditor;
   const list=data.campaigns.filter(c=>selectedGymId==="all"||c.gymId===selectedGymId);
   return <div className="page-enter grid min-w-0 gap-4">
     <header className="flex flex-wrap items-end justify-between gap-3">
@@ -110,7 +135,7 @@ export default function CampaignsPage(){
           {showPeriod&&<Period scope={scope} change={setPeriod}/>}
         </div>
         {section==="Resumen"&&<Overview {...panel} openCampaign={open} openSection={go}/>}
-        {section==="Campañas"&&(editing?<CampaignWizard key={editing.id} {...panel} campaign={editing} close={()=>setEditing(undefined)}
+        {section==="Campañas"&&(activeEditor?<CampaignWizard key={activeEditor.id} {...panel} campaign={activeEditor} close={()=>setEditing(undefined)}
           onSaved={id=>{setEditing(undefined);setSelected(id);}}/>:selectedCampaign?
           <CampaignDetail key={selectedCampaign.id} {...panel} shared={shared} campaign={selectedCampaign} edit={()=>setEditing(selectedCampaign)} back={()=>setSelected("")}/>:
           <CampaignList {...panel} onNew={begin} onEdit={setEditing} onOpen={open}/>)}

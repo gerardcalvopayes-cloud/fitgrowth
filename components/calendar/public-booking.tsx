@@ -5,7 +5,7 @@ import { useApp } from "@/components/providers/app-provider";
 import { BookingWizard } from "./reservation";
 
 export function PublicBooking({ slug }: { slug: string }) {
-  const { data, hydrated, updateData } = useApp();
+  const { data, hydrated } = useApp();
   const config = data.calendar.settings.find(s => s.portal.slug === slug);
   const gym = data.gyms.find(g => g.id === config?.gymId && g.status === "activo");
   if (!hydrated) return <main className="mx-auto max-w-xl p-8" aria-busy>Cargando calendario…</main>;
@@ -20,7 +20,7 @@ export function PublicBooking({ slug }: { slug: string }) {
       <div className="rounded-xl border bg-[var(--surface)] p-3 text-sm"><strong>Portal de demostración</strong><p className="mt-1 text-[var(--muted-foreground)]">Utiliza datos ficticios. Las reservas se guardan en este navegador y no se sincronizan con otros dispositivos.</p></div>
     </div>
     <section className="data-panel p-4 sm:p-6"><h2 className="mb-4 text-xl font-bold">Elige tu sesión</h2>
-      <BookingWizard key={gym.id} data={data} update={updateData} gymId={gym.id} source="Portal público" publicPortal />
+      <BookingWizard key={gym.id} data={data} gymId={gym.id} source="Portal público" publicPortal />
     </section>
   </main>;
 }

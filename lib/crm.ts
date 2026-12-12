@@ -1,3 +1,4 @@
+import { escapeCsvCell, parseCsvTable } from "./csv";
 import type { AppData, ContactPriority, Consent, CrmTask, Lead, LeadStage, PipelineStage } from "./types";
 
 export const DEFAULT_STAGE_BLUEPRINTS = [
@@ -26,21 +27,49 @@ export function scoreContact(contact: Pick<Lead, "stage" | "lastInteractionAt">,
   return { score: Math.max(0, Math.min(100, score)), factors };
 }
 
-export function createContact(data: AppData, input: Omit<Lead, "id" | "createdAt" | "updatedAt" | "lastInteractionAt" | "order" | "score" | "scoreFactors">): AppData {
-  const now = new Date().toISOString(); const id = uid("contact");
-  const stage = data.pipelineStages.find(item => item.id === input.stageId);
-  const base = { ...input, id, createdAt: now, updatedAt: now, lastInteractionAt: now, order: 0, score: 0, scoreFactors: [], convertedAt: stage?.semantic === "won" ? now : undefined, lostAt: stage?.semantic === "lost" ? now : undefined };
+export type ContactInput = Omit<Lead, "id" | "createdAt" | "updatedAt" | "lastInteractionAt" | "order" | "score" | "scoreFactors">;
+
+export function createContact(data: AppData, input: ContactInput, now = new Date().toISOString()): AppData {
+  const stage = data.pipelineStages.find(item => item.id === input.stageId && item.gymId === input.gymId);
+  if (!stage || !data.gyms.some(gym => gym.id === input.gymId && gym.status !== "archivado")) throw Error("Selecciona una etapa válida del gimnasio.");
+  const id = uid("contact");
+  const base = { ...input, id, stage: stageToLegacy(stage), createdAt: now, updatedAt: now, lastInteractionAt: now, order: 0, score: 0, scoreFactors: [], convertedAt: stage.semantic === "won" ? now : undefined, lostAt: stage.semantic === "lost" ? now : undefined };
   const scored = scoreContact(base); const lead = { ...base, score: scored.score, scoreFactors: scored.factors };
   return { ...data, leads: [lead, ...data.leads], activities: [{ id: uid("activity"), gymId: lead.gymId, leadId: id, type: "created", text: "Contacto creado", createdAt: now }, ...data.activities] };
 }
-export function updateContact(data: AppData, contact: Lead): AppData { return { ...data, leads: data.leads.map(item => item.id === contact.id ? { ...contact, updatedAt: new Date().toISOString() } : item) }; }
+export function updateContact(data: AppData, contact: Lead, at = new Date().toISOString()): AppData {
+  const current = data.leads.find(item => item.id === contact.id);
+  if (!current) throw Error("El contacto ya no está disponible.");
+  if (current.gymId !== contact.gymId) throw Error("El gimnasio de un contacto existente está vinculado a su historial.");
+  if (!data.pipelineStages.some(stage => stage.id === contact.stageId && stage.gymId === current.gymId)) {
+    throw Error("La etapa seleccionada ya no está disponible en este gimnasio.");
+  }
+  const moved = moveContact(data, current.id, contact.stageId, current.order, at);
+  const withdrawn = contact.consent.status==="withdrawn" && current.consent.status!=="withdrawn";
+  const consent = withdrawn?{...contact.consent,channels:[],withdrawnAt:at,source:"Retirada registrada en el CRM"}:contact.consent;
+  const messaging = withdrawn && !moved.messaging.exclusions.some(row=>row.gymId===contact.gymId && row.leadId===contact.id) ? {
+    ...moved.messaging, exclusions:[...moved.messaging.exclusions,{gymId:contact.gymId,leadId:contact.id,phone:current.phone,at,reason:"El contacto retiró su consentimiento."}],
+  } : moved.messaging;
+  return { ...moved,messaging, leads: moved.leads.map(item => item.id === contact.id ? {
+    ...contact, gymId: item.gymId, stage: item.stage, createdAt: item.createdAt, updatedAt: at,
+    lastInteractionAt: item.lastInteractionAt, order: item.order, convertedAt: item.convertedAt, lostAt: item.lostAt,
+    score: item.score, scoreFactors: item.scoreFactors, firstAttribution: item.firstAttribution, archivedAt: item.archivedAt,consent,
+  } : item) };
+}
 export function moveContact(data: AppData, leadId: string, stageId: string, order = 0, at = new Date().toISOString()): AppData {
   const lead = data.leads.find(item => item.id === leadId); const stage = data.pipelineStages.find(item => item.id === stageId);
   if (!lead || !stage || stage.gymId !== lead.gymId || lead.stageId === stageId) return data;
-  const old = data.pipelineStages.find(item => item.id === lead.stageId); const now = at; const legacy = stageToLegacy(stage);
-  const next = { ...lead, stageId, stage: legacy, order, updatedAt: now, lastInteractionAt: now, convertedAt: stage.semantic === "won" ? now : lead.convertedAt, lostAt: stage.semantic === "lost" ? now : lead.lostAt };
-  const scored = scoreContact(next, data.conversations.some(c => c.leadId === leadId && c.messages.some(message => message.direction === "in")), +new Date(at));
-  return { ...data, leads: data.leads.map(item => item.id === leadId ? { ...next, score: scored.score, scoreFactors: scored.factors } : item), tasks: stage.semantic === "lost" ? data.tasks.map(task => task.leadId === leadId && task.status === "pending" ? { ...task, status: "cancelled" as const } : task) : data.tasks, activities: [{ id: uid("activity"), gymId: lead.gymId, leadId, type: "stage_changed", text: `Etapa cambiada de ${old?.name ?? "Sin etapa"} a ${stage.name}`, createdAt: now, metadata: { from: lead.stageId, to: stageId } }, ...data.activities] };
+  const old = data.pipelineStages.find(item => item.id === lead.stageId && item.gymId === lead.gymId);
+  const next = { ...lead, stageId, stage: stageToLegacy(stage), order, updatedAt: at, lastInteractionAt: at,
+    convertedAt: stage.semantic === "won" ? lead.convertedAt ?? at : lead.convertedAt, lostAt: stage.semantic === "lost" ? at : lead.lostAt };
+  const scored = scoreContact(next, data.conversations.some(c => c.leadId === leadId && c.gymId === lead.gymId && c.messages.some(message => message.direction === "in")), +new Date(at));
+  const cancel = (task: CrmTask) => task.leadId === leadId && task.gymId === lead.gymId && task.status === "pending" &&
+    (stage.semantic === "lost" || (stage.semantic === "won" && (task.type === "follow_up" || task.type === "recontact")));
+  return { ...data, leads: data.leads.map(item => item.id === leadId ? { ...next, score: scored.score, scoreFactors: scored.factors } : item),
+    tasks: data.tasks.map(task => cancel(task) ? { ...task, status: "cancelled" as const } : task),
+    activities: [{ id: uid("activity"), gymId: lead.gymId, leadId, type: "stage_changed",
+      text: `Etapa cambiada de ${old?.name ?? "Sin etapa"} a ${stage.name}`, createdAt: at,
+      metadata: { from: lead.stageId, to: stageId, toSemantic: stage.semantic, toLegacy: stageToLegacy(stage) } }, ...data.activities] };
 }
 export function upsertTask(data: AppData, task: CrmTask): AppData { const exists = data.tasks.some(t => t.id === task.id); return { ...data, tasks: exists ? data.tasks.map(t => t.id === task.id ? task : t) : [task, ...data.tasks] }; }
 export function toggleTask(data: AppData, id: string, now = new Date().toISOString()): AppData {
@@ -56,12 +85,32 @@ export function crmMetrics(data: AppData, gymId: string) {
 export const emptyConsent = (): Consent => ({ status: "not_granted", channels: [] });
 export const priorityRank: Record<ContactPriority, number> = { urgente: 4, alta: 3, media: 2, baja: 1 };
 
-export function parseCsv(text: string) {
-  const rows = text.trim().split(/\r?\n/).map(line => line.split(",").map(cell => cell.trim().replace(/^"|"$/g, "")));
-  const headers = rows.shift()?.map(h => h.toLowerCase()) ?? [];
-  return rows.filter(r => r.some(Boolean)).map(row => Object.fromEntries(headers.map((h, i) => [h, row[i] ?? ""])));
+export function removeCrmContacts(data: AppData, ids: ReadonlySet<string>): AppData {
+  const protectedHistory = data.bookings.some(b=>ids.has(b.leadId)) || data.landing.submissions.some(s=>ids.has(s.leadId)) ||
+    data.finance?.commissions.some(c=>ids.has(c.leadId)) || data.reports?.membership.some(o=>ids.has(o.leadId)) ||
+    data.reports?.revenue.some(r=>ids.has(r.leadId)) || data.automationRuntime.executions.some(run=>ids.has(run.context.leadId));
+  if(protectedHistory)throw Error("Uno o varios contactos tienen historial vinculado. Archívalos para conservar sus datos en los informes.");
+  return {
+    ...data,leads:data.leads.filter(lead=>!ids.has(lead.id)),tasks:data.tasks.filter(task=>!ids.has(task.leadId)),
+    notes:data.notes.filter(note=>!ids.has(note.leadId)),conversations:data.conversations.filter(thread=>!ids.has(thread.leadId)),
+    activities:data.activities.filter(activity=>!activity.leadId||!ids.has(activity.leadId)),
+    calendar:{...data.calendar,waiting:data.calendar.waiting.filter(row=>!ids.has(row.leadId))},
+    messaging:{...data.messaging,events:data.messaging.events.filter(event=>!ids.has(event.leadId)),
+      exclusions:data.messaging.exclusions.flatMap(item=>!ids.has(item.leadId)?[item]:item.phone?[{...item,leadId:""}]:[])},
+    automationRuntime:{...data.automationRuntime,events:data.automationRuntime.events.filter(event=>!ids.has(event.leadId))},
+  };
 }
+
+export function parseCsv(text: string) {
+  const {headers,rows}=parseCsvTable(text);
+  const names=headers.map(h=>h.toLowerCase());
+  if(new Set(names).size!==names.length || !names.some(h=>h==="nombre"||h==="name"))throw Error("Incluye una columna de nombre y evita cabeceras repetidas.");
+  return rows.map((row,index)=>{
+    if(row.length!==names.length)throw Error("La fila "+(index+2)+" no coincide con la cabecera.");
+    return Object.fromEntries(names.map((name,i)=>[name,row[i]]));
+  });
+}
+
 export function contactsToCsv(leads: Lead[]) {
-  const esc = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
-  return [["nombre","apellidos","email","telefono","origen","servicio","campana","prioridad","etiquetas"].join(","), ...leads.map(l => [l.firstName,l.lastName,l.email,l.phone,l.source,l.serviceInterest,l.campaign,l.priority,l.tags.join("|")].map(esc).join(","))].join("\n");
+  return [["nombre","apellidos","email","telefono","origen","servicio","campana","prioridad","etiquetas"].join(","), ...leads.map(l => [l.firstName,l.lastName,l.email,l.phone,l.source,l.serviceInterest,l.campaign,l.priority,l.tags.join("|")].map(escapeCsvCell).join(","))].join("\r\n");
 }

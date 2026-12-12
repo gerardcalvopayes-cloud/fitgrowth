@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, CalendarCheck, Clock3, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Field, control, quiet } from "@/components/messaging/shared";
+import { useApp } from "@/components/providers/app-provider";
 import { availableSessions, isTrial, occupancy } from "@/lib/calendar/availability";
 import { bookingTypes, type BookingType } from "@/lib/calendar/model";
 import { joinWaiting, reserve, type CalendarResult } from "@/lib/calendar/operations";
@@ -15,7 +16,7 @@ import type { AppData } from "@/lib/types";
 import type { CampaignAttribution, LandingConfig } from "@/lib/landing/model";
 import type { Session } from "@/lib/calendar/model";
 
-type Props = { data: AppData; update: (fn: (data: AppData) => AppData) => void; gymId: string; leadId?: string;
+type Props = { data: AppData; gymId: string; leadId?: string;
   sessionId?: string; source: string; publicPortal?: boolean; onDone?: () => void; attribution?:CampaignAttribution; scope?:LandingConfig["booking"]; };
 const steps = ["Servicio", "Tipo", "Fecha", "Horario", "Revisión"] as const;
 const publicSteps = ["Servicio", "Fecha", "Horario", "Revisión"] as const;
@@ -28,7 +29,10 @@ export function BookingDialog({ onClose, ...props }: Props & { onClose: () => vo
   </DialogContent></Dialog>;
 }
 
-export function BookingWizard({ data, update, gymId, leadId: fixedLeadId, sessionId: initialSession, source, publicPortal, onDone,attribution,scope }: Props) {
+export function BookingWizard({ data, gymId, leadId: fixedLeadId, sessionId: initialSession, source, publicPortal, onDone,attribution,scope }: Props) {
+  const { saveData } = useApp();
+  const savingRef = useRef(false);
+  const [saving, setSaving] = useState(false);
   const config = data.calendar.settings.find(s => s.gymId === gymId);
   const preset = data.calendar.sessions.find(s => s.id === initialSession && s.gymId === gymId);
   const needed = publicPortal ? publicSteps : steps;
@@ -78,13 +82,19 @@ export function BookingWizard({ data, update, gymId, leadId: fixedLeadId, sessio
     (type.startsWith("prueba") ? s.trialCapacity > 0 && !occupancy(data, s, at).availableTrial : !occupancy(data, s, at).available)) : [];
   const ready = phase === "Servicio" ? serviceId : phase === "Fecha" ? day : phase === "Horario" ? sessionId : true;
 
-  function submit() {
+  async function submit() {
+    if (savingRef.current) return;
     if (!session || !service || (publicPortal ? (!fixedLeadId&&(!name.trim()||!(email.trim()||phone.trim())))||!terms : !leadId)) {
       setError("Completa los datos de contacto y la aceptación de condiciones."); return;
     }
     const selected = session, serviceName = service.name;
-    if(attribution&&publicPortal&&!fixedLeadId&&((email&&!/^[^\s@]+@[^\s@]+\.(?:invalid|example|test)$/i.test(email.trim()))||
-      (phone&&!/^(?:34)?000\d{6}$/.test(phone.replace(/[\s()+-]/g,""))))) {setError("Usa solo datos ficticios. Ejemplo: ana@example.invalid o +34 000 000 123.");return;}
+    const contactEmail = email.trim();
+    const contactPhone = phone.trim();
+    if (publicPortal && !fixedLeadId && (
+      (contactEmail && !/^[^\s@]+@[^\s@]+\.(?:invalid|example|test)$/i.test(contactEmail)) ||
+      (contactPhone && !/^(?:34)?000\d{6}$/.test(contactPhone.replace(/[\s()+-]/g, "")))
+    )) { setError("Usa solo datos ficticios, como ana@example.invalid o +34 000 000 123."); return; }
+    const normalizedDemoPhone = (value: string) => value.replace(/\D/g, "").replace(/^34(?=000\d{6}$)/, "");
     const id = uid("booking");
     const apply = (current: AppData): CalendarResult => {
       let next = current;
@@ -92,16 +102,16 @@ export function BookingWizard({ data, update, gymId, leadId: fixedLeadId, sessio
       const currentSession=current.calendar.sessions.find(s=>s.id===selected.id&&s.gymId===gymId);
       if(!currentSession||!eligible(current,currentSession,!wait))return {data:current,error:"La sesión ya no cumple las condiciones de la página."};
       if (publicPortal && !fixedLeadId) {
-        const normalizedPhone = phone.replace(/\D/g, "");
+        const normalizedPhone = normalizedDemoPhone(contactPhone);
         const existing = current.leads.find(l => l.gymId === gymId && !l.archivedAt &&
-          ((email.trim() && l.email.toLowerCase() === email.trim().toLowerCase()) || (normalizedPhone && l.phone.replace(/\D/g, "") === normalizedPhone)));
+          ((contactEmail && l.email.toLowerCase() === contactEmail.toLowerCase()) || (normalizedPhone && normalizedDemoPhone(l.phone) === normalizedPhone)));
         if (existing) contactId = existing.id;
         else {
           const [firstName, ...last] = name.trim().split(/\s+/);
-          next = createContact(current, { gymId, firstName, lastName: last.join(" "), name: name.trim(), email: email.trim(), phone: phone.trim(),
+          next = createContact(current, { gymId, firstName, lastName: last.join(" "), name: name.trim(), email: contactEmail, phone: contactPhone,
             preferredLanguage: "es", source: "Web", campaign: "Portal de reservas", serviceInterest: serviceName, stageId: "stage_" + gymId + "_new", stage: "nuevo",
             priority: "media", assigneeId: current.users[0]?.id ?? "", tags: ["Portal demo"], preferredSchedule: "", trainingGoal: "", estimatedValue: 0,
-            consent: consent ? { status: "granted", channels: [...(email.trim() ? ["email" as const] : []), ...(phone.trim() ? ["whatsapp" as const] : [])], obtainedAt: at, source: "Portal demo" } : { status: "not_granted", channels: [] } });
+            consent: consent ? { status: "granted", channels: [...(contactEmail ? ["email" as const] : []), ...(contactPhone ? ["whatsapp" as const] : [])], obtainedAt: at, source: "Portal demo" } : { status: "not_granted", channels: [] } });
           contactId = next.leads[0].id;
         }
       }
@@ -109,12 +119,25 @@ export function BookingWizard({ data, update, gymId, leadId: fixedLeadId, sessio
         priority: 1, alternative: notes, state: "espera" }) : reserve(next, { id, gymId, sessionId: selected.id, leadId: contactId, type, source, at, notes, accepted: publicPortal && terms,attribution,forcePending:scope?.manual });
       return outcome.error ? { data: current, error: outcome.error } : outcome;
     };
-    const outcome = apply(data);
-    if (outcome.error) { setError(outcome.error); return; }
-    update(current => current === data ? outcome.data : apply(current).data);
-    const message = wait ? "Solicitud añadida a la lista de espera" : outcome.data.bookings.find(b => b.id === id)?.status === "pendiente" ? "Solicitud pendiente de confirmación" : "Reserva confirmada";
-    setResult(message);
-    if (onDone) { toast.success(message); onDone(); }
+    let outcome: CalendarResult | undefined;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const saved = await saveData(current => {
+        outcome = apply(current);
+        return outcome.data;
+      });
+      if (!saved || !outcome) { setError("No se pudo guardar la solicitud. Inténtalo de nuevo."); return; }
+      if (outcome.error) { setError(outcome.error); return; }
+      const message = wait ? "Solicitud añadida a la lista de espera" : outcome.data.bookings.find(b => b.id === id)?.status === "pendiente" ? "Solicitud pendiente de confirmación" : "Reserva confirmada";
+      setResult(message);
+      if (onDone) { toast.success(message); onDone(); }
+    } catch {
+      setError("No se pudo guardar la solicitud. Inténtalo de nuevo.");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   }
 
   if (result) return <section className="grid gap-3 text-center py-6" role="status">
@@ -123,9 +146,9 @@ export function BookingWizard({ data, update, gymId, leadId: fixedLeadId, sessio
     <Button variant="outline" onClick={() => { setResult(""); setStep(0); setSessionId(""); setTerms(false); }}>Hacer otra reserva</Button>
   </section>;
 
-  return <form className="grid gap-4" onSubmit={event => {
+  return <form className="grid gap-4" aria-busy={saving} onSubmit={event => {
     event.preventDefault(); setError("");
-    if (phase === "Revisión") submit(); else if (ready) setStep(step + 1);
+    if (phase === "Revisión") void submit(); else if (ready) setStep(step + 1);
   }}>
     <ol className="flex flex-wrap gap-x-4 gap-y-1 text-xs">{needed.map((label, index) => <li key={label} aria-current={index === step ? "step" : undefined}
       className={index === step ? "font-bold text-[var(--brand)]" : quiet}>{index + 1}. {label}</li>)}</ol>
@@ -171,8 +194,8 @@ export function BookingWizard({ data, update, gymId, leadId: fixedLeadId, sessio
     </>}
     {error && <p role="alert" className="rounded-lg bg-red-500/10 p-2 text-sm text-red-700 dark:text-red-300">{error}</p>}
     <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
-      {step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)}><ArrowLeft className="size-4" /> Atrás</Button>}
-      <Button className="ml-auto" type="submit" disabled={!ready}>{phase === "Revisión" ? wait ? "Solicitar plaza en espera" : "Confirmar solicitud" : "Continuar"} <ArrowRight className="size-4" /></Button>
+      {step > 0 && <Button type="button" variant="outline" disabled={saving} onClick={() => setStep(step - 1)}><ArrowLeft className="size-4" /> Atrás</Button>}
+      <Button className="ml-auto" type="submit" disabled={!ready || saving}>{saving ? "Guardando…" : phase === "Revisión" ? wait ? "Solicitar plaza en espera" : "Confirmar solicitud" : "Continuar"} <ArrowRight className="size-4" /></Button>
     </div>
   </form>;
 }

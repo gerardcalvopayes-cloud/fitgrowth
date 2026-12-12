@@ -6,7 +6,9 @@ import type { LandingPage } from "./model";
 
 export function localPublications() {
   const at = new Date().toISOString();
-  return appStorage.load().landing.pages.filter(page => !page.example && (getPublished(page, at) || page.state === "scheduled"));
+  const workspace = appStorage.read();
+  return workspace.status === "ready" ? workspace.data.landing.pages.filter(page =>
+    !page.example && (getPublished(page, at) || page.state === "scheduled")) : [];
 }
 
 function slugs(page: LandingPage) {

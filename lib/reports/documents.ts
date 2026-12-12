@@ -1,4 +1,5 @@
 import { displayMoney } from "../finance/money";
+import { escapeCsvCell } from "../csv";
 import { gymProfitability } from "../finance/calculations";
 import type { AppData } from "../types";
 import { definitions } from "./definitions";
@@ -60,9 +61,5 @@ export function reportSnapshot(data: AppData, report: Report, at: string): Repor
 }
 
 export function csv(rows: Array<Array<string | number | null | undefined>>) {
-  return "\ufeff" + rows.map(row => row.map(value => {
-    const text = String(value ?? "");
-    const safe = typeof value === "number" ? text : text.replace(/^([\s]*[=+\-@]|[\t\r])/, "'$&");
-    return '"' + safe.replaceAll('"', '""') + '"';
-  }).join(";")).join("\r\n");
+  return "\ufeff" + rows.map(row => row.map(escapeCsvCell).join(";")).join("\r\n");
 }

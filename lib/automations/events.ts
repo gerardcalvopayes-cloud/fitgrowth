@@ -3,10 +3,14 @@ import { ingestEvent } from "./engine";
 import type { AutomationEvent, EventKind } from "./model";
 import { occupancy } from "../calendar/availability";
 import { addMinutes } from "../calendar/time";
+import { commercialHistory, isCommercialLead } from "../commercial";
+import { prepareSignupCommissions } from "../finance/calculations";
 
 export function detectAutomationEvents(previous: AppData, next: AppData, at: string): AutomationEvent[] {
   const changes: AutomationEvent[] = [];
   const oldLeads = new Map(previous.leads.map(item => [item.id, item]));
+  const history = commercialHistory(next);
+  const stages = new Map(next.pipelineStages.map(stage => [stage.id,stage]));
   const oldSubmissions = new Set(previous.landing?.submissions.map(s=>s.id));
   const captures=(next.landing?.submissions??[]).filter(s=>!oldSubmissions.has(s.id));
   const formWelcome=new Set(captures.filter(s=>s.isNew&&next.automations.some(flow=>flow.gymId===s.attribution.gymId&&
@@ -16,13 +20,18 @@ export function detectAutomationEvents(previous: AppData, next: AppData, at: str
     changes.push({ kind, id: `${kind}:${id}`, leadId, gymId, at, ...extra });
   for (const lead of next.leads) {
     const old = oldLeads.get(lead.id);
+    const stage = stages.get(lead.stageId);
+    const signup = lead.convertedAt;
+    const confirmed = isCommercialLead(lead) && !lead.archivedAt && stage?.gymId === lead.gymId && stage.semantic === "won" &&
+      signup && signup !== old?.convertedAt && (!old || old.gymId === lead.gymId && old.stageId !== lead.stageId) &&
+      history.signupDate(lead) === signup;
     if (!old) {
-      if (!lead.tags.includes("Simulación")) create("contact_created", lead.id, lead.id, lead.gymId,
-        formWelcome.has(lead.id)?{startWorkflow:false}:undefined);
-      continue;
+      if (isCommercialLead(lead)) create("contact_created", lead.id, lead.id, lead.gymId,
+        confirmed || formWelcome.has(lead.id) ? { startWorkflow:false } : undefined);
     }
+    if (confirmed) create("signup_confirmed", `${lead.id}:${signup}`, lead.id, lead.gymId, { at: signup, verified: true });
+    if (!old) continue;
     if (old.stageId !== lead.stageId) create("stage_changed", `${lead.id}:${lead.stageId}:${at}`, lead.id, lead.gymId);
-    if (old.stage !== "socio" && lead.stage === "socio" && lead.convertedAt) create("signup_confirmed", `${lead.id}:${lead.convertedAt}`, lead.id, lead.gymId, { verified: true });
     if (old.stage !== "perdido" && lead.stage === "perdido") create("contact_lost", `${lead.id}:${at}`, lead.id, lead.gymId);
     if (old.consent.status !== lead.consent.status || old.consent.channels.join() !== lead.consent.channels.join()) {
       const kind = lead.consent.status === "withdrawn" ? "consent_withdrawn" : "consent_updated";
@@ -94,5 +103,9 @@ export function detectAutomationEvents(previous: AppData, next: AppData, at: str
 
 export function routeAppChanges(previous: AppData, next: AppData, at: string) {
   // One dispatch pass per user transaction. Workflow effects cannot recursively trigger themselves.
-  return detectAutomationEvents(previous, next, at).reduce((state, event) => ingestEvent(state,event,{automationId:event.automationId,start:event.startWorkflow}),next);
+  return detectAutomationEvents(previous, next, at).reduce((state, event) => {
+    const updated = ingestEvent(state,event,{automationId:event.automationId,start:event.startWorkflow});
+    return updated !== state && event.kind === "signup_confirmed" && event.verified
+      ? prepareSignupCommissions(updated,event.leadId,event.gymId,event.at) : updated;
+  },next);
 }

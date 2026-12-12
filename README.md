@@ -2,10 +2,16 @@
 
 SaaS de demostración para la gestión comercial multigimnasio. Funciona sin servicios externos y persiste los cambios no sensibles en `localStorage`.
 
+## Fase 9
+
+Next.js 16 con App Router, React 19, TypeScript, Tailwind, Radix, React Flow, Recharts y Zod. Entorno probado con Node 22.22.2, npm 10.9.7 y Chrome. Los ejemplos incluyen tres gimnasios con contactos, campañas, sesiones y páginas ficticias.
+
+Las rutas y API viven en `app`, las vistas en `components` y los modelos y operaciones en `lib`. El proveedor de aplicación coordina los cambios de gimnasio, contacto, reserva, campaña e informe. Para revisar el flujo consulta [Arquitectura](ARCHITECTURE.md), [Auditoría](AUDIT.md), [Pruebas](TESTING.md), [Demostración](DEMO.md), [Cambios](CHANGELOG.md) y [Producción](PRODUCTION_READINESS.md).
+
 ## Desarrollo
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -18,6 +24,7 @@ npm run typecheck
 npm run lint
 npm test
 npm run build
+npm run test:e2e
 ```
 
 ## Calendario y reservas de demostración
@@ -34,7 +41,7 @@ Las modificaciones se conservan en este navegador. Los recordatorios avanzan med
 2. Configura `FITGROWTH_ACCESS_KEY` con un código aleatorio de al menos 32 caracteres y compártelo con el equipo mediante un gestor de contraseñas. El acceso es de equipo para una sola agencia. Cambiar el código invalida las sesiones existentes.
 3. Vuelve a desplegar. Con la conexión y el código de acceso configurados se activa el espacio compartido. Puedes forzar el modo de demostración con `FITGROWTH_SHARED=0`. La primera conexión crea las tablas `fitgrowth_workspace`, `fitgrowth_request_limits` y `fitgrowth_landing_media` y necesita permisos para crearlas.
 4. En **Landing pages**, crea o importa una publicación desde **Importar páginas de este navegador**. La importación conserva las versiones y los enlaces de páginas cuyo gimnasio existe en el espacio. Comprueba el enlace público en otra ventana. Los contactos históricos locales permanecen en la demo.
-5. Para aceptar datos reales, edita el aviso, responsable, finalidad, versión y URL HTTPS de la política en el formulario. Sustituye el texto de consentimiento comercial de la plantilla y revisa también el formulario alternativo si habilitas una prueba A/B. Las plantillas de demostración aceptan datos ficticios.
+5. Usa exclusivamente datos ficticios. El formulario público conserva esta restricción aunque se edite la política.
 
 El CRM compartido carga los cambios de otros navegadores al recuperar el foco y cada 12 segundos mientras la pestaña está visible. Las modificaciones usan una revisión para evitar sobrescribir cambios concurrentes. Los envíos validan la publicación vigente y guardan el contacto, el consentimiento y la actividad en una transacción. Las respuestas públicas no incluyen datos del CRM. El bloque público de reservas indica cómo solicitar un horario. Las reservas del CRM y la mensajería simulada conservan su flujo por separado.
 
@@ -52,7 +59,7 @@ Visitas y formularios iniciados se cuentan una vez por página, versión y sesi�
 
 El CRM cuenta contactos activos por etapa en todo el historial. El Dashboard cuenta reservas por fecha de sesión dentro del periodo y distingue las próximas. La conversión del Dashboard usa la cohorte captada en el periodo. Las reservas históricas sin vínculo verificable se conservan sin asignar a una sesión.
 
-Los ejemplos vienen con el código. Los borradores, publicaciones personalizadas, formularios y métricas se guardan en localStorage. Los archivos seleccionados en el editor se comprimen y se guardan en IndexedDB. No hay un receptor de formularios reales en servidor ni almacenamiento compartido.
+En modo local, las publicaciones y métricas se guardan en localStorage y las imágenes en IndexedDB. En modo compartido, el servidor guarda las páginas, los envíos y los recursos en PostgreSQL.
 
 Fotografías ilustrativas bajo [licencia Pexels](https://www.pexels.com/license/). [Funcional](https://www.pexels.com/photo/young-ethnic-fit-woman-in-group-training-with-dumbbells-3768696/), [Pilates](https://www.pexels.com/photo/woman-practicing-pilates-on-reformer-in-studio-31509827/) y [Fuerza](https://www.pexels.com/photo/people-working-out-in-the-gym-9958670/).
 
@@ -82,3 +89,13 @@ Abre **Campañas** y alterna entre toda la agencia y un gimnasio. **Presupuestos
 Las publicaciones, los anuncios, las aprobaciones y la sincronización de proveedores son simulados. Las imágenes de los anuncios se exportan como PNG desde recursos autorizados de la biblioteca. Las campañas anteriores mantienen sus identificadores y las entidades nuevas llevan el identificador de su gimnasio.
 
 La interfaz `AdvertisingProvider` deja la recepción de eventos deshabilitada en la demo. Una integración futura deberá verificar la firma del proveedor en el servidor, resolver la cuenta a un gimnasio y deduplicar el identificador del evento antes de escribir en el CRM.
+
+## Informes, economía y recuperación
+
+En Informes mensuales se puede previsualizar, finalizar y descargar el PDF. Gestión económica permite registrar importes y cobros parciales. Los documentos y movimientos son ficticios. La vista del propietario en /resultados/gym_urban usa ejemplos predeterminados.
+
+En Configuración de la demo local, exporta la copia JSON antes de sustituir datos. La importación valida el esquema y ofrece una vista previa. El límite es de 5 000 000 bytes. Las imágenes de IndexedDB permanecen en el navegador original. La recuperación local depende de la cuota disponible.
+
+## Despliegue autorizado
+
+Usa npm run build y npm start para probar el servidor. En Vercel selecciona el repositorio y la raíz que contiene package.json, usa el ajuste de Next.js y separa las variables de cada entorno. Comprueba el commit, la compilación, la sesión privada y una captación ficticia en una base de pruebas antes de promover la versión. Consulta los límites y requisitos en [Preparación para producción](PRODUCTION_READINESS.md).

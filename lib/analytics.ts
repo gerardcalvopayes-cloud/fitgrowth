@@ -13,9 +13,9 @@ export function scopedData(data: AppData, gymId: string, period: string, at = ne
   return { ...result, allLeads, leads:result.contacts };
 }
 
-export function performanceByGym(data: AppData, period = "30", at = new Date().toISOString()) {
+export function performanceByGym(data: AppData, period = "30", at = new Date().toISOString(), selectedGym?:string, selected?:ReturnType<typeof scopedData>) {
   return data.gyms.filter(g => g.status === "activo").map(gym => {
-    const s = scopedData(data,gym.id,period,at);
+    const s = selected && selectedGym === gym.id ? selected : scopedData(data,gym.id,period,at);
     return { gym, leads:s.leads.length, trials:s.metrics.trials, members:s.members.length, conversion:s.metrics.conversion, cpl:s.metrics.cpl };
   });
 }

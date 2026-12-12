@@ -10,7 +10,7 @@ colors:
   light-surface: "#ffffff"
   light-surface-strong: "#eef2f8"
   light-foreground: "#111827"
-  light-muted: "#64748b"
+  light-muted: "#5c6e86"
   light-border: "#dfe5ee"
   dark-background: "#080d17"
   dark-surface: "#101827"

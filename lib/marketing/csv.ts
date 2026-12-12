@@ -1,3 +1,4 @@
+import { escapeCsvCell, parseCsvTable } from "../csv";
 import { validDay } from "./campaigns";
 import { metricColumns,metricKey,type MetricColumn } from "./metrics";
 import type { CampaignMetric } from "./model";
@@ -5,33 +6,7 @@ import type { CampaignMetric } from "./model";
 export const csvColumns=["day",...metricColumns,"revenueKind"] as const;
 export type CsvColumn=typeof csvColumns[number];
 
-export function parseCsv(contents:string) {
-  const raw=contents.replace(/^\uFEFF/,"");
-  if(raw.length>450_000)throw Error("El archivo supera el límite de 450 KB.");
-  const separator=raw.split(/\r?\n/,1)[0].includes(";")?";":",";
-  const rows:string[][]=[];
-  let row:string[]=[], cell="", quoted=false;
-  for(let i=0;i<raw.length;i++){
-    const ch=raw[i];
-    if(ch==='"'&&quoted&&raw[i+1]==='"'){cell+='"';i++;continue;}
-    if(ch==='"'){quoted=!quoted;continue;}
-    if(!quoted&&(ch===separator||ch==="\r"||ch==="\n")){
-      row.push(cell.trim()); cell="";
-      if(ch!==separator){
-        if(row.some(Boolean))rows.push(row);
-        row=[];
-        if(ch==="\r"&&raw[i+1]==="\n")i++;
-      }
-    }else cell+=ch;
-  }
-  if(quoted)throw Error("Hay una celda entre comillas sin cerrar.");
-  row.push(cell.trim());
-  if(row.some(Boolean))rows.push(row);
-  if(rows.length<2||rows.length>1001)throw Error("Incluye una cabecera y entre 1 y 1000 filas.");
-  const headers=rows.shift()!;
-  if(new Set(headers).size!==headers.length||headers.some(h=>!h))throw Error("Cada columna debe tener un nombre único.");
-  return {headers,rows,separator};
-}
+export const parseCsv=parseCsvTable;
 
 export function validateCsv(input:ReturnType<typeof parseCsv>, mapping:Partial<Record<CsvColumn,string>>,
   scope:{gymId:string;campaignId:string;adSetId:string;adId:string},existing:CampaignMetric[]){
@@ -72,8 +47,7 @@ export function validateCsv(input:ReturnType<typeof parseCsv>, mapping:Partial<R
 export function metricsCsv(rows:CampaignMetric[], includeScope=true) {
   const scope=includeScope?["gymId","campaignId","adSetId","adId"] as const:[];
   const columns=[...scope,...csvColumns];
-  const escape=(value:string|number|undefined)=>'"'+String(value??"").replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';
-  return [columns.join(","),...rows.map(row=>columns.map(c=>escape(row[c])).join(","))].join("\r\n");
+  return [columns.join(","),...rows.map(row=>columns.map(c=>escapeCsvCell(row[c])).join(","))].join("\r\n");
 }
 
 export const metricLabels:Record<MetricColumn,string>={impressions:"Impresiones",reach:"Alcance",clicks:"Clics",spend:"Inversión publicitaria",

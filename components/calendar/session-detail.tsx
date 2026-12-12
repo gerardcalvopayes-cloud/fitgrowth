@@ -115,7 +115,7 @@ export function SessionDetail({ data, session, update, close, edit }: { data: Ap
           </div>}
         </div>)}
       </section>
-      {book && <BookingDialog data={data} update={update} gymId={session.gymId} sessionId={session.id} source="Calendario" onClose={() => setBook(false)} />}
+      {book && <BookingDialog data={data} gymId={session.gymId} sessionId={session.id} source="Calendario" onClose={() => setBook(false)} />}
     </Dialog.Content>
   </Dialog.Portal></Dialog.Root>;
 }

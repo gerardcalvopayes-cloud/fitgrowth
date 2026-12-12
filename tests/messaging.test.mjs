@@ -157,19 +157,14 @@ test("el almacenamiento conserva los mensajes y notas separadas al recargar el e
   const { data, id, get } = fixture();
   const updated = receiveMessage(data, id, "Hola", at);
   const stored = new Map();
-  globalThis.window = {};
-  const browserStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
-    setItem: (key, value) => stored.set(key, value), getItem: key => stored.get(key),
-  } });
-  try {
-    appStorage.save(updated);
-    const restored = appStorage.load();
-    assert.deepEqual(get(restored).thread.messages, JSON.parse(JSON.stringify(get(updated).thread.messages)));
-    assert.deepEqual(restored.notes, []);
-  } finally {
-    if (browserStorage) Object.defineProperty(globalThis, "localStorage", browserStorage);
-    else delete globalThis.localStorage;
-    delete globalThis.window;
-  }
+
+  const storage = {
+    setItem: (key, value) => stored.set(key, value),
+    getItem: key => stored.get(key) ?? null,
+  };
+  appStorage.write(updated, appStorage.read(storage), false, storage);
+  const restored = appStorage.read(storage);
+  assert.equal(restored.status, "ready");
+  assert.deepEqual(get(restored.data).thread.messages, JSON.parse(JSON.stringify(get(updated).thread.messages)));
+  assert.deepEqual(restored.data.notes, []);
 });

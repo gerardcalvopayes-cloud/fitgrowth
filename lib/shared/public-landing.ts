@@ -1,5 +1,4 @@
 import { findPublicPage, variantContent, variantFor } from "../landing/content";
-import type { LeadForm } from "../landing/model";
 import type { AppData, Gym } from "../types";
 
 export type LandingCatalog = {
@@ -11,11 +10,6 @@ export type LandingCatalog = {
 };
 export type LandingGym = Pick<Gym, "id" | "name" | "initials" | "rates" | "promotions" | "address" | "phone" | "email">;
 
-export function isLiveForm(form: LeadForm) {
-  return Boolean(!/^demo(?:-|$)/i.test(form.privacy.version.trim()) && /^https:\/\//i.test(form.privacy.url) &&
-    !/demostraci[oó]n|fictici/i.test([form.privacy.text, form.privacy.purpose].join(" ")));
-}
-
 export function publicLanding(data: AppData, gymSlug: string, slug: string, at: string, sessionId: string) {
   const found = findPublicPage(data, gymSlug, slug, at);
   if (!found) return;
@@ -23,19 +17,13 @@ export function publicLanding(data: AppData, gymSlug: string, slug: string, at: 
   const gym = data.gyms.find(item => item.id === page.gymId)!;
   const variant = variantFor(version.content, page.id, sessionId, at);
   const content = variantContent(version.content, variant);
-  const live = isLiveForm(content.form);
-  const form = live ? {
-    ...content.form,
-    fields: content.form.fields.map(field => ({...field, label: field.label.replace(/ fictici[oa]s?$/i, "")})),
-  } : content.form;
   const { id, name, initials, rates, promotions, address, phone, email } = gym;
   return {
     versionId: version.id,
     variant,
-    live,
+    live: false,
     content: {
       ...content,
-      form,
       experiment: undefined,
       syncReference: "",
       config: { ...content.config, campaignIds: [], ownerId: "", stageId: "", automationId: "", tags: [] },

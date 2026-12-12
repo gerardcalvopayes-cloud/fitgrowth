@@ -183,12 +183,37 @@ export function recordCommission(finance: FinanceState, data: AppData, ruleId: s
   const rule = finance.rules.find(r => r.id === ruleId);
   const contract = finance.contracts.find(c => c.id === rule?.contractId);
   const event = rule && contract && commissionCandidates(data, contract, rule).find(e => e.eventId === eventId);
-  if (!rule || !contract || !event || event.day > at || !["Cliente activo","Pendiente de renovación","Prueba piloto"].includes(contract.status)) throw new Error("El contrato o el evento no admiten esta comisión.");
-  const id = JSON.stringify([contract.id, rule.event, eventId]);
-  if (finance.commissions.some(c => c.id === id)) throw new Error("Ya existe una comisión de este contrato para ese evento.");
+  if (!rule || !contract || !event || event.day > at || !canPrepareCommission(contract, rule, event.day)) throw new Error("El contrato o el evento no admiten esta comisión.");
+  return prepareCommission(finance, contract, rule, event, at);
+}
+
+function canPrepareCommission(contract: CustomerContract, rule: CommissionRule, day: string) {
+  return ["Cliente activo","Pendiente de renovación","Prueba piloto"].includes(contract.status) &&
+    day >= contract.since && (!contract.endedAt || day <= contract.endedAt) &&
+    Number.isSafeInteger(rule.amount) && rule.amount > 0 && Number.isSafeInteger(rule.cap) && rule.cap >= 0;
+}
+
+function prepareCommission(finance: FinanceState, contract: CustomerContract, rule: CommissionRule, event: {eventId:string;leadId:string;day:string}, at: string): FinanceState {
+  const id = JSON.stringify([contract.id, rule.event, event.eventId]);
+  if (finance.commissions.some(c => c.id === id || (c.contractId === contract.id && c.event === rule.event && c.eventId === event.eventId))) throw new Error("Ya existe una comisión de este contrato para ese evento.");
   const consumed = sumBy(finance.commissions.filter(c => c.ruleId === rule.id && c.status !== "Rechazada" && c.day.slice(0, 7) === event.day.slice(0, 7)), c => c.amount);
   if (rule.cap > 0 && consumed + rule.amount > rule.cap) throw new Error("La comisión supera el límite mensual de la regla.");
-  const entry: CommissionEntry = { ...event, id, gymId: contract.gymId, contractId: contract.id, ruleId, event: rule.event, amount: rule.amount,
+  const entry: CommissionEntry = { ...event, id, gymId: contract.gymId, contractId: contract.id, ruleId:rule.id, event: rule.event, amount: rule.amount,
     status: "Pendiente", history: [{ day: at, status: "Pendiente" }] };
   return { ...finance, commissions: [entry, ...finance.commissions] };
+}
+
+export function prepareSignupCommissions(data: AppData, leadId: string, gymId: string, at: string): AppData {
+  const lead = data.leads.find(item => item.id === leadId && item.gymId === gymId);
+  if (!data.finance || !lead || !isCommercialLead(lead) || lead.archivedAt || commercialHistory(data).signupDate(lead) !== at) return data;
+  const day = at.slice(0,10);
+  let finance = data.finance;
+  for (const contract of finance.contracts) {
+    if (contract.gymId !== gymId || !["Alta confirmada","Híbrido"].includes(contract.model)) continue;
+    const rules = finance.rules.filter(rule => rule.contractId === contract.id && rule.event === "Alta confirmada" && canPrepareCommission(contract,rule,day));
+    if (rules.length !== 1) continue;
+    try { finance = prepareCommission(finance,contract,rules[0],{leadId,eventId:leadId,day},day); }
+    catch { /* Duplicate or above the contract rule's monthly cap. Keep the CRM confirmation. */ }
+  }
+  return finance === data.finance ? data : { ...data,finance };
 }

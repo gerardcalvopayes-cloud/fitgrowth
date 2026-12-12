@@ -3,10 +3,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { routeAppChanges } from "@/lib/automations/events";
 import { recordVisit, submitForm } from "@/lib/landing/capture";
-import { attributionFor, findPublicPage, variantContent } from "@/lib/landing/content";
+import { attributionFor, findPublicPage } from "@/lib/landing/content";
+import { reconcileFollowUps } from "@/lib/messaging";
 import { sharedEnabled } from "@/lib/shared/config";
 import { readJson } from "@/lib/shared/http";
-import { isLiveForm } from "@/lib/shared/public-landing";
 import { allowRequest, mutateWorkspace } from "@/lib/shared/repository";
 import { clientBucket, sameOrigin } from "@/lib/shared/session";
 
@@ -42,10 +42,9 @@ export async function POST(request: Request) {
       const attribution = attributionFor(found.page, found.version, input.sessionId, "/p/" + input.gym + "/" + input.page, new URLSearchParams(input.query), at, data);
       if (input.kind !== "submit") return { data: recordVisit(data, attribution, at, input.kind), result: { status: 204 } };
       const id = createHash("sha256").update(JSON.stringify([found.page.id, input.sessionId, input.requestId])).digest("hex");
-      const live = isLiveForm(variantContent(found.version.content, attribution.variant).form);
-      const answer = submitForm(data, { id, at, attribution, values: input.values, marketing: input.marketing, live });
+      const answer = submitForm(data, { id, at, attribution, values: input.values, marketing: input.marketing });
       if (answer.error) return { data, result: { status: 422, error: answer.error } };
-      return { data: answer.data === data ? data : routeAppChanges(data, answer.data, at), result: { status: 200 } };
+      return { data: answer.data === data ? data : reconcileFollowUps(routeAppChanges(data, answer.data, at), at), result: { status: 200 } };
     });
     if (outcome.status === 204) return new Response(null, { status: 204 });
     return NextResponse.json(outcome.error ? { error: outcome.error } : { accepted: true }, { status: outcome.status });

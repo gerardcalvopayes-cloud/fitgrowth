@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowDownToLine, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/providers/app-provider";
+import { useUrlSection } from "@/components/layout/use-url-section";
 import { DemoHeader } from "@/components/shared/demo-header";
 import { Button } from "@/components/ui/button";
 import { downloadText, Field, input, Options, Panel, Empty } from "@/components/marketing/shared";
@@ -20,7 +21,7 @@ import { OperationalReports } from "./operational";
 import { ReportEditor } from "./editor";
 import { GymEconomics, Objectives } from "./gym-economics";
 
-const sections = ["Resumen ejecutivo","Captación","Conversiones","Marketing","Conversaciones","Automatizaciones","Reservas y asistencia","Ocupación","Rentabilidad","Comparativas","Informes personalizados","Informes mensuales"] as const;
+const sections = ["Resumen ejecutivo","Captación","Conversiones","Marketing","Conversaciones","Automatizaciones","Reservas y asistencia","Ocupación","Rentabilidad","Objetivos","Comparativas","Informes personalizados","Informes mensuales"] as const;
 export type ReportSection = typeof sections[number];
 export type SaveReports = (update: (state: ReportState) => ReportState) => Promise<boolean>;
 export type SaveTask = (task: { gymId: string; title: string; description: string; owner: string; due: string }) => Promise<boolean>;
@@ -30,7 +31,7 @@ export function ReportsWorkspace() {
   const { data: app, hydrated, shared, selectedGymId, setSelectedGymId, saveData } = useApp();
   const [at] = useState(() => new Date().toISOString());
   const [filters, setFilters] = useState(() => initialScope(localDay(at), "all"));
-  const [section, setSection] = useState<ReportSection>("Resumen ejecutivo");
+  const [section, setSection] = useUrlSection(sections,"Resumen ejecutivo");
   const [comparison, setComparison] = useState<typeof comparisons[number]>("Equivalente");
   const reports = useMemo(() => withReports(app, at), [app, at]);
   const data = useMemo(() => ({ ...app, reports }), [app, reports]);
@@ -41,13 +42,15 @@ export function ReportsWorkspace() {
   const landings = data.landing.pages.filter(p => gymId === "all" || p.gymId === gymId).map(p => ({ id: p.id, name: p.draft.title }));
   const automations = data.automations.filter(a => a.gymId === "all" || gymId === "all" || a.gymId === gymId);
   const services = [...new Set(availableGyms.flatMap(g => g.services))];
-  const scope: ReportScope = { ...filters, gymId, service: services.includes(filters.service) ? filters.service : "",
-    campaign: campaigns.some(c => c.id === filters.campaign) ? filters.campaign : "",
-    landing: landings.some(p => p.id === filters.landing) ? filters.landing : "",
-    automation: automations.some(a => a.id === filters.automation) ? filters.automation : "",
-  };
-  const result = hydrated ? reportMetrics(data, scope, at) : undefined;
-  const previous = hydrated && section === "Resumen ejecutivo" ? reportMetrics(data, { ...scope, ...comparisonPeriod(scope, comparison) }, at) : undefined;
+  const service = services.includes(filters.service) ? filters.service : "";
+  const campaign = campaigns.some(c => c.id === filters.campaign) ? filters.campaign : "";
+  const landing = landings.some(p => p.id === filters.landing) ? filters.landing : "";
+  const automation = automations.some(a => a.id === filters.automation) ? filters.automation : "";
+  const scope = useMemo(() => ({ ...filters,gymId,service,campaign,landing,automation }),[filters,gymId,service,campaign,landing,automation]);
+  const result = useMemo(() => hydrated ? reportMetrics(data,scope,at) : undefined,[hydrated,data,scope,at]);
+  const previous = useMemo(() => hydrated && section === "Resumen ejecutivo"
+    ? reportMetrics(data, { ...scope, ...comparisonPeriod(scope, comparison) }, at)
+    : undefined,[hydrated,section,data,scope,comparison,at]);
   const hasSavedEditor = section === "Informes personalizados" || section === "Informes mensuales";
   const save: SaveReports = async update => {
     try { return await saveData(current => ({ ...current, reports: update(withReports(current, at)) })); }
@@ -69,7 +72,7 @@ export function ReportsWorkspace() {
     </DemoHeader>
     <Sections values={sections} value={section} onChange={setSection} label="Sección de informes"/>
     {!hasSavedEditor && <section aria-label="Filtros de informes" className="data-panel space-y-3 p-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid gap-3 min-[400px]:grid-cols-2 md:grid-cols-4">
         <Field label="Gimnasio"><select className={input} value={gymId} onChange={e => setSelectedGymId(e.target.value)}>
           <option value="all">Todos los gimnasios</option><Options values={gymOptions}/></select></Field>
         <Dates value={scope} onChange={p => setFilters(current => ({ ...current, ...p }))}/>
@@ -100,7 +103,8 @@ export function ReportsWorkspace() {
             <ReportValues ids={metricIds.filter(id => !["contacts","bookings","members","conversion"].includes(id))} metrics={result.metrics}/></details>
         </>}
         {section === "Rentabilidad" && <GymEconomics data={data} scope={scope} result={result} state={reports} at={at} save={save} saveTask={saveTask}/>}
-        {!["Resumen ejecutivo","Rentabilidad"].includes(section) && <OperationalReports section={section} data={data} scope={scope} result={result} at={at} save={save}/>}
+        {section === "Objetivos" && <Objectives data={data} scope={scope} state={reports} at={at} save={save}/>}
+        {!["Resumen ejecutivo","Rentabilidad","Objetivos"].includes(section) && <OperationalReports section={section} data={data} scope={scope} result={result} at={at} save={save}/>}
         {section === "Marketing" && <Panel title="Origen de los datos"><Empty><Link className="font-semibold text-[var(--brand)]" href="/campanas?seccion=Estad%C3%ADsticas">Abrir estadísticas de marketing</Link></Empty></Panel>}
         <MetricGlossary ids={[...metricIds]}/>
       </>}

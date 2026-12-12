@@ -13,7 +13,7 @@ const {routeAppChanges}=await import("../lib/automations/events.ts");
 const {availableSessions}=await import("../lib/calendar/availability.ts");
 const {reserve,changeBooking}=await import("../lib/calendar/operations.ts");
 const {addMinutes}=await import("../lib/calendar/time.ts");
-const {publicLanding,isLiveForm}=await import("../lib/shared/public-landing.ts");
+const {publicLanding}=await import("../lib/shared/public-landing.ts");
 hook.deregister();
 
 const at="2026-12-10T09:00:00.000Z";
@@ -59,17 +59,13 @@ test("una publicación compartida entrega solo su versión vigente y los datos p
   assert.equal(publicLanding({...data,landing:{...data.landing,pages:[{...page,state:"offline"}]}},"urban-training","clase-gratuita",at,"test"),undefined);
 });
 
-test("la política publicada habilita contactos reales sin cambiar la validación del simulador",()=>{
+test("editar la política mantiene las restricciones de la demostración",()=>{
   const {content,values,service}=fixture();
   const email=content.form.fields.find(f=>f.crm==="email").id;
   const phone=content.form.fields.find(f=>f.crm==="phone").id;
   const real={...values,[email]:"contacto@example.org",[phone]:"+34 611 000 111"};
   const form={...content.form,privacy:{...content.form.privacy,version:"2",url:"https://example.org/privacidad",purpose:"Atender la solicitud",text:"Tratamos los datos para responder a tu mensaje."}};
-  assert.equal(isLiveForm(content.form),false);
-  assert.equal(isLiveForm({...form,privacy:{...form.privacy,url:""}}),false);
-  assert.equal(isLiveForm(form),true);
-  assert.ok(checkFields(content.form,real,[service.id])[email]);
-  assert.deepEqual(checkFields(form,real,[service.id],undefined,true),{});
+  assert.ok(checkFields(form,real,[service.id])[email]);
 });
 
 test("la versión publicada queda congelada y el cambio de slug solo se aplica al publicar",()=>{

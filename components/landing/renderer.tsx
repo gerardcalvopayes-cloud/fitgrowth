@@ -69,7 +69,7 @@ function PublicBlock({block:b,props,leadId,onCapture,anchor}:{block:LandingBlock
     case "form":body=<div className="lp-form-layout"><div><h2>{b.title||content.form.title}</h2>{b.text&&<p>{b.text}</p>}{!props.live&&<p className="lp-caption">Usa un correo terminado en .invalid, .example o .test.</p>}</div>
       <CaptureForm key={content.form.id} content={content} services={services} onStart={props.onStart} onSubmit={props.onSubmit} onComplete={onCapture} attribution={attribution} live={props.live}/></div>;break;
     case "booking":body=<>{introduction()}<div className="lp-booker">
-      {props.update?<BookingWizard key={b.id+":"+(leadId??"")} data={props.data} update={props.update} gymId={gym.id} leadId={leadId} source="Landing page" publicPortal attribution={attribution} scope={content.config.booking}/>:
+      {props.update?<BookingWizard key={b.id+":"+(leadId??"")} data={props.data} gymId={gym.id} leadId={leadId} source="Landing page" publicPortal attribution={attribution} scope={content.config.booking}/>:
       <p className="lp-caption"><CalendarDays size={18} aria-hidden /> {props.sharedPublic?"Contacta con el gimnasio o envía el formulario para solicitar un horario.":"El selector de servicio, fecha y horario estará disponible en la página publicada."}</p>}</div></>;break;
     case "location":body=<>{introduction()}{b.synced?<div className="lp-location"><p><MapPin size={18} aria-hidden />{gym.address}</p>
       <p><Clock3 size={18} aria-hidden />{config?.hours.map((h,i)=><span key={i}>{weekdays[h.day]} {h.open}–{h.close}</span>)}</p>
@@ -110,6 +110,6 @@ export function LandingRenderer(props:Props) {
       </div>:<PublicBlock key={b.id} block={b} props={props} leadId={leadId} onCapture={onCapture} anchor={anchor}/>;
     })}
     {leadId&&!content.blocks.some(b=>b.type==="booking"&&!b.hidden)&&props.update&&<section className="lp-block" id="reservas"><h2>Consultar horarios</h2>
-      <div className="lp-booker"><BookingWizard data={props.data} update={props.update} gymId={gym.id} leadId={leadId} source="Landing page" publicPortal attribution={props.attribution} scope={content.config.booking}/></div></section>}
+      <div className="lp-booker"><BookingWizard data={props.data} gymId={gym.id} leadId={leadId} source="Landing page" publicPortal attribution={props.attribution} scope={content.config.booking}/></div></section>}
   </div></div>;
 }

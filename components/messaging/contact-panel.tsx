@@ -122,7 +122,7 @@ export function ContactPanel({ data, id, update, back, onTask, onCrm }: {
       <p className={`text-xs ${quiet}`}>El reloj avanza solo con estos controles.</p>
     </Section>
     {feedback && !bookingOpen && <p role="status" className="rounded-lg bg-[var(--surface-strong)] p-2 text-xs">{feedback}</p>}
-    {bookingOpen && <BookingDialog data={data} update={update} gymId={gym.id} leadId={lead.id} source="Conversación" onClose={() => setBookingOpen(false)} />}
+    {bookingOpen && <BookingDialog data={data} gymId={gym.id} leadId={lead.id} source="Conversación" onClose={() => setBookingOpen(false)} />}
     <Dialog open={Boolean(confirmStage)} onOpenChange={open => { if (!open) setConfirmStage(""); }}><DialogContent className="max-w-sm">
       <DialogTitle>Confirmar conversión</DialogTitle><DialogDescription>Registra el alta comercial de {lead.name} como socio.</DialogDescription>
       <Button className="mt-4" onClick={() => {
