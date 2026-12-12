@@ -25,7 +25,8 @@ const AppContext = createContext<ContextValue | null>(null);
 
 export function AppProvider({ children, shared }: { children: React.ReactNode; shared: boolean }) {
   const pathname = usePathname();
-  const privatePanel = shared && !pathname.startsWith("/p/") && !pathname.startsWith("/reservar/");
+  const demoResults = pathname.startsWith("/resultados/");
+  const privatePanel = shared && !pathname.startsWith("/p/") && !pathname.startsWith("/reservar/") && !demoResults;
   const [data, setData] = useState<AppData>(() => createDemoData());
   const current = useRef(data);
   const revision = useRef<number | null>(null);
@@ -54,6 +55,7 @@ export function AppProvider({ children, shared }: { children: React.ReactNode; s
   }, [replace]);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
+      if (demoResults) return;
       setSelectedGymIdState(localStorage.getItem("fitgrowth_selected_gym") ?? "all");
       if (privatePanel) { void reload(); return; }
       if (localPortal) { setPortalData(appStorage.load()); return; }
@@ -62,7 +64,7 @@ export function AppProvider({ children, shared }: { children: React.ReactNode; s
       setHydrated(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [localPortal, privatePanel, reload, replace, shared]);
+  }, [demoResults, localPortal, privatePanel, reload, replace, shared]);
   useEffect(() => {
     if (!privatePanel || access !== "ready") return;
     const refresh = () => { if (document.visibilityState === "visible") void reload(true); };
@@ -70,7 +72,7 @@ export function AppProvider({ children, shared }: { children: React.ReactNode; s
     window.addEventListener("focus", refresh);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
   }, [privatePanel, access, reload]);
-  useEffect(() => { if (!shared && hydrated) appStorage.save(data); }, [data, hydrated, shared]);
+  useEffect(() => { if (!demoResults && !shared && hydrated) appStorage.save(data); }, [data, demoResults, hydrated, shared]);
   useEffect(() => { if (localPortal && portalData) appStorage.save(portalData); }, [localPortal, portalData]);
   const setSelectedGymId = useCallback((id: string) => { setSelectedGymIdState(id); localStorage.setItem("fitgrowth_selected_gym", id); }, []);
   const saveData = useCallback((updater: Updater): Promise<boolean> => {

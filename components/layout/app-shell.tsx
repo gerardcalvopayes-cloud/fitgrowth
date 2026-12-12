@@ -3,7 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
-import { Activity, BarChart3, Building2, CalendarDays, ChevronDown, ChevronsLeft, ChevronsRight, CircleGauge, Columns3, FileText, LandPlot, Menu, MessageSquareText, Moon, Settings2, Sun, Workflow, X } from "lucide-react";
+import { Activity, BarChart3, Building2, CalendarDays, ChevronDown, ChevronsLeft, ChevronsRight, CircleGauge, Columns3, FileText, LandPlot, Menu, MessageSquareText, Moon, Settings2, Sun, Wallet, Workflow, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ const nav = [
   ["/dashboard", "Dashboard", CircleGauge], ["/gimnasios", "Gimnasios", Building2], ["/crm", "CRM comercial", Columns3],
   ["/conversaciones", "Conversaciones", MessageSquareText], ["/automatizaciones", "Automatizaciones", Workflow],
   ["/calendario", "Calendario", CalendarDays], ["/campanas", "Campañas", LandPlot], ["/landing-pages", "Landing pages", FileText],
-  ["/informes", "Informes", BarChart3], ["/configuracion", "Configuración", Settings2],
+  ["/informes", "Informes", BarChart3], ["/gestion-economica", "Gestión económica", Wallet], ["/configuracion", "Configuración", Settings2],
 ] as const;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -20,7 +20,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false); const [mobile, setMobile] = useState(false);
   const title = nav.find(([href]) => pathname.startsWith(href))?.[1] ?? "FitGrowth";
   const overdueTasks = hydrated ? data.tasks.filter(task => task.status === "pending" && new Date(task.dueAt) < new Date() && (selectedGymId === "all" || task.gymId === selectedGymId)).length : 0;
-  if (pathname.startsWith("/reservar/") || pathname.startsWith("/p/")) return <>{children}</>;
+  if (pathname.startsWith("/reservar/") || pathname.startsWith("/p/") || pathname.startsWith("/resultados/")) return <>{children}</>;
   return <div className="min-h-screen lg:flex">
     {mobile && <button className="fixed inset-0 z-30 bg-slate-950/50 lg:hidden" onClick={() => setMobile(false)} aria-label="Cerrar navegación" />}
     <aside className={cn("fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col bg-[var(--sidebar)] text-[var(--sidebar-foreground)] transition-[width,transform] duration-300 lg:sticky lg:top-0 lg:h-screen", collapsed && "lg:w-[76px]", mobile ? "translate-x-0" : "-translate-x-full lg:translate-x-0")}>

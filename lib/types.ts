@@ -3,6 +3,8 @@ import type { Automation, AutomationRuntime } from "./automations/model";
 import type { Attendance, BookingHistory, BookingParticipant, BookingStatus, BookingType, CalendarState } from "./calendar/model";
 import type { CampaignAttribution, LandingState } from "./landing/model";
 import type { CampaignPlan, MarketingState } from "./marketing/model";
+import type { FinanceState } from "./finance/model";
+import type { ReportState } from "./reports/model";
 export type { Automation } from "./automations/model";
 
 export type GymStatus = "activo" | "pausado" | "archivado";
@@ -72,4 +74,6 @@ export interface AppData {
   calendar: CalendarState;
   landing: LandingState;
   marketing?: MarketingState;
+  reports?: ReportState;
+  finance?: FinanceState;
 }

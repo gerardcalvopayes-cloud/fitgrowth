@@ -1,5 +1,6 @@
 import { addDays, localDay } from "../calendar/time";
 import { isTrial } from "../calendar/availability";
+import { validBooking, attendedBooking, commercialHistory, isCommercialLead } from "../commercial";
 import type { AppData } from "../types";
 import type { CampaignAttribution } from "../landing/model";
 import { planFor } from "./campaigns";
@@ -13,7 +14,6 @@ const div=(top:number|null,bottom:number|null)=>top!==null&&bottom?top/bottom:nu
 const sum=(values:number[])=>values.length?values.reduce((a,b)=>a+b,0):null;
 const sumOrZero=(values:number[])=>sum(values)??0;
 const dateIn=(date:string,scope:MarketingScope)=>date.slice(0,10)>=scope.since&&date.slice(0,10)<=scope.until;
-const confirmed=new Set(["confirmada","reprogramada","asistida","no_asistida","finalizada"]);
 
 export function metricKey(row:Pick<CampaignMetric,"gymId"|"campaignId"|"day"|"adSetId"|"adId">) {
   return JSON.stringify([row.gymId,row.campaignId,row.day,row.adSetId,row.adId]);
@@ -66,12 +66,13 @@ export function commercialTimeline(data:AppData,leadId:string):AttributionEvent[
     const at=t.messages[0]?.sentAt??t.createdAt;
     if(at)events.push({...pair,...fromCrm,at,label:"Conversación",href:"/conversaciones?thread="+encodeURIComponent(t.id)});
   }
-  for(const b of data.bookings.filter(b=>b.leadId===leadId&&b.gymId===lead.gymId&&confirmed.has(b.status))){
+  for(const b of data.bookings.filter(b=>b.leadId===leadId&&b.gymId===lead.gymId&&validBooking(b))){
     const touch=b.attribution?fromLanding(b.attribution,b.createdAt??b.startAt):{...fromCrm,at:b.createdAt??b.startAt};
     events.push({...pair,...touch,label:"Reserva",href:"/calendario#reserva-"+encodeURIComponent(b.id)});
-    if(b.attended||b.status==="asistida")events.push({...pair,...touch,at:b.startAt,label:"Asistencia"});
+    if(attendedBooking(b))events.push({...pair,...touch,at:b.startAt,label:"Asistencia"});
   }
-  if(lead.convertedAt&&lead.stage==="socio")events.push({...pair,...fromCrm,at:lead.convertedAt,label:"Alta confirmada"});
+  const signup = commercialHistory(data).signupDate(lead);
+  if(signup)events.push({...pair,...fromCrm,at:signup,label:"Alta confirmada"});
   return events.sort((a,b)=>a.at.localeCompare(b.at));
 }
 
@@ -81,16 +82,17 @@ export function marketingMetrics(data:AppData,marketing:MarketingState,scope:Mar
   const ads=adTotals(rows);
   const costCampaigns=new Set(canonicalMetrics(rows,"spend").map(row=>row.campaignId));
   const costBase={contacts:0,bookings:0,members:0};
-  const leads=data.leads.filter(l=>matchesGym(l.gymId,scope.gymId));
+  const leads=data.leads.filter(l=>matchesGym(l.gymId,scope.gymId)&&isCommercialLead(l));
   const forms=data.landing.submissions.filter(s=>matchesGym(s.attribution.gymId,scope.gymId));
   const byLead=Map.groupBy(forms,s=>s.leadId);
   const events=data.landing.visits.filter(v=>v.kind==="visit"&&matchesGym(v.attribution.gymId,scope.gymId)&&campaignMatches(v.attribution.campaignId??"")&&dateIn(v.at,scope));
   const campByName=Map.groupBy(data.campaigns,c=>JSON.stringify([c.gymId,c.name]));
   const commercial={contacts:0,qualified:0,attendedContacts:0,bookings:0,attendance:0,trials:0,members:0,unattributed:0};
-  const bookings=Map.groupBy(data.bookings.filter(b=>confirmed.has(b.status)), b=>b.leadId);
-  const contacted=new Set(data.activities.filter(a=>a.leadId&&["llamada","mensaje","reserva","alta"].includes(a.type)).map(a=>a.leadId));
-  const stages=new Map(data.pipelineStages.map(s=>[s.id,s]));
+  let cohortMembers=0;
+  const bookings=Map.groupBy(data.bookings.filter(validBooking), b=>b.leadId);
+  const history=commercialHistory(data);
   for(const lead of leads){
+    const signup=history.signupDate(lead);
     const received=(byLead.get(lead.id)??[]).filter(s=>s.attribution.gymId===lead.gymId);
     const touches=received.map(s=>fromLanding(s.attribution,s.at));
     if(lead.firstAttribution&&!touches.some(t=>t.at===lead.createdAt))touches.push(fromLanding(lead.firstAttribution,lead.createdAt));
@@ -108,10 +110,12 @@ export function marketingMetrics(data:AppData,marketing:MarketingState,scope:Mar
       const latest=scope.until+"T23:59:59.999Z";
       const {total:weight,paid}=weightsAt(latest);
       commercial.contacts+=weight;
+      if(signup&&dateIn(signup,scope))cohortMembers+=weight;
       costBase.contacts+=paid;
       if(!(lead.firstAttribution?.campaignId||touches.some(t=>t.campaignId)))commercial.unattributed+=weight;
-      if(lead.stage==="socio"||lead.stage==="prueba"||lead.stage==="reserva"||lead.stage==="contactado"&&lead.score>=50)commercial.qualified+=weight;
-      if(contacted.has(lead.id)||["contactado","socio","prueba","reserva"].includes(lead.stage))commercial.attendedContacts+=weight;
+      const evidence=history.asOf(lead,scope.until);
+      if(evidence.qualified)commercial.qualified+=weight;
+      if(evidence.handled)commercial.attendedContacts+=weight;
     }
     for(const b of bookings.get(lead.id)??[]){
       if(b.gymId!==lead.gymId)continue;
@@ -121,14 +125,14 @@ export function marketingMetrics(data:AppData,marketing:MarketingState,scope:Mar
         commercial.bookings+=total;
         costBase.bookings+=paid;
       }
-      if(dateIn(b.startAt,scope)&&(b.attended||b.status==="asistida")){
+      if(dateIn(b.startAt,scope)&&attendedBooking(b)){
         const weight=weightsAt(b.startAt).total;
         commercial.attendance+=weight;
         if(isTrial(b.type)||(!b.type&&!b.participant))commercial.trials+=weight;
       }
     }
-    if(lead.convertedAt&&dateIn(lead.convertedAt,scope)&&(stages.get(lead.stageId)?.semantic==="won"||lead.stage==="socio")){
-      const {total,paid}=weightsAt(lead.convertedAt);
+    if(signup&&dateIn(signup,scope)){
+      const {total,paid}=weightsAt(signup);
       commercial.members+=total;
       costBase.members+=paid;
     }
@@ -139,7 +143,7 @@ export function marketingMetrics(data:AppData,marketing:MarketingState,scope:Mar
   const activeCampaigns=campaigns.filter(c=>planFor(c).state==="Activa en demo").length;
   return {ads,rows,activeCampaigns,commercial,costBase,overhead,visits:events.length,forms:forms.filter(s=>campaignMatches(s.attribution.campaignId??"")&&dateIn(s.at,scope)).length,
     cpl:div(ads.spend,costBase.contacts),cpr:div(ads.spend,costBase.bookings),cpa:div(ads.spend,costBase.members),
-    cac:div(ads.spend!==null||overhead>0?(ads.spend??0)+overhead:null,commercial.members),conversion:div(commercial.members,commercial.contacts)};
+    cac:div(ads.spend!==null||overhead>0?(ads.spend??0)+overhead:null,commercial.members),conversion:div(cohortMembers,commercial.contacts)};
 }
 
 export function budgetSummary(data:AppData,marketing:MarketingState,gymId:string,month:string,at:string) {

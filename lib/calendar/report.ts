@@ -2,6 +2,7 @@ import type { AppData, Booking } from "../types";
 import { countsSeat, isPending, isTrial, occupancy } from "./availability";
 import type { Session } from "./model";
 import { localDay, localTime } from "./time";
+import { commercialHistory, isCommercialLead } from "../commercial";
 
 const percent = (part: number, total: number) => total ? Math.round(part / total * 100) : null;
 const average = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
@@ -15,8 +16,12 @@ export function bookingMetrics(data: AppData, bookings: Booking[], sessions: Ses
   const attendedTrials = trials.filter(b => b.attended || b.status === "asistida");
   const unique = new Map<string, Booking>();
   for (const b of [...attendedTrials].sort((a, b) => b.startAt.localeCompare(a.startAt))) unique.set(b.leadId, b);
-  const contacts = data.leads.filter(l => unique.has(l.id));
-  const converted = contacts.filter(l => l.convertedAt && l.convertedAt >= unique.get(l.id)!.startAt);
+  const contacts = data.leads.filter(l => unique.has(l.id) && isCommercialLead(l));
+  const history = commercialHistory(data);
+  const converted = contacts.flatMap(l => {
+    const signup = history.signupDate(l);
+    return signup && signup >= unique.get(l.id)!.startAt ? [{ id:l.id,signup }] : [];
+  });
   const today = valid.filter(b => {
     const zone = data.calendar.settings.find(s => s.gymId === b.gymId)?.timeZone;
     return localDay(b.startAt, zone) === localDay(at, zone);
@@ -40,7 +45,7 @@ export function bookingMetrics(data: AppData, bookings: Booking[], sessions: Ses
     absenceRate: percent(absences.length, attendance.length + absences.length), cancellationRate: percent(bookings.length - valid.length, bookings.length),
     contacts: new Set(bookings.filter(b => !b.participant).map(b => b.leadId)).size, conversions: converted.length,
     conversionRate: percent(converted.length, contacts.length), acquisitionDays: average(leadTimes),
-    conversionDays: average(converted.map(l => elapsed(unique.get(l.id)!.startAt, l.convertedAt!))),
+    conversionDays: average(converted.map(l => elapsed(unique.get(l.id)!.startAt, l.signup))),
     bookingCost: spend !== null && paidTrials.length ? spend / paidTrials.length : null,
     attendanceCost: spend !== null && paidTrials.some(b => b.attended) ? spend / paidTrials.filter(b => b.attended).length : null };
 }

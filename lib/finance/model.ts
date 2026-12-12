@@ -1,0 +1,43 @@
+export type Cents = number;
+export type Period = { since: string; until: string };
+export type GymFinancialSettings = {
+  gymId: string; monthlyFee?: Cents; retentionMonths?: number; variableCost?: Cents;
+  margin?: number; agencyFee?: Cents; commissions?: Cents; otherCosts?: Cents;
+  conversion: "Alta confirmada" | "Reserva válida" | "Prueba asistida";
+};
+export const billingModels = ["Cuota fija", "Contacto cualificado", "Reserva válida", "Alta confirmada", "Híbrido", "Pago único"] as const;
+export const contractStatuses = ["Prospecto", "En negociación", "Prueba piloto", "Cliente activo", "Pausado", "Pendiente de renovación", "Cancelado", "Finalizado"] as const;
+export const revenueCategories = ["Cuota mensual", "Configuración", "Comisión", "Servicios adicionales", "Landing pages", "Gestión publicitaria", "Contenido", "Consultoría", "Otros"] as const;
+export const expenseCategories = ["Software", "Hosting", "Base de datos", "WhatsApp Business", "Inteligencia artificial", "Dominios", "Marketing", "Producción", "Publicidad propia", "Transporte", "Externos", "Equipamiento", "Personal", "Administración", "Otros"] as const;
+export const revenueStatuses = ["Previsto", "Pendiente", "Facturado en demo", "Cobrado en demo", "Vencido", "Cancelado", "Reembolsado parcialmente", "Reembolsado"] as const;
+export const expenseStatuses = ["Previsto", "Pendiente", "Pagado en demo", "Cancelado"] as const;
+export type AgencyService = { id: string; name: string };
+export type AgencyPlan = { id: string; name: string; description: string; monthly: Cents; setup: Cents; months: number; serviceIds: string[]; limits: string; extras: string; commission: string; active: boolean };
+export type CustomerContract = {
+  id: string; gymId: string; name: string; planId: string; since: string; renewal: string; months: number; monthly: Cents;
+  setup: Cents; discount: Cents; model: typeof billingModels[number]; owner: string; status: typeof contractStatuses[number];
+  nextCharge: string; endedAt: string; terms: string; notes: string;
+};
+export type RevenueEntry = { id: string; gymId: string; contractId: string; name: string; category: typeof revenueCategories[number]; amount: Cents; day: string; due: string; status: typeof revenueStatuses[number]; method: string; document: string; notes: string };
+export type ExpenseEntry = { id: string; gymId: string; name: string; category: typeof expenseCategories[number]; amount: Cents; day: string; paidAt: string; status: typeof expenseStatuses[number]; frequency: "Recurrente" | "Puntual"; costType: "Fijo" | "Variable"; provider: string; document: string; notes: string };
+export type PaymentRecord = { id: string; revenueId: string; day: string; amount: Cents; kind: "Cobro" | "Reembolso"; method: string; notes: string };
+export type InvoiceDraft = { id: string; gymId: string; revenueId: string; number: string; customer: string; issuer: string; day: string; due: string; state: "Borrador" | "Emitida en demo"; recurring: boolean; lines: InvoiceLine[]; tax: number };
+export type InvoiceLine = { concept: string; quantity: number; unit: Cents; discount: Cents };
+export const commissionEvents = ["Alta confirmada", "Reserva válida", "Contacto cualificado"] as const;
+export type CommissionRule = { id: string; contractId: string; event: typeof commissionEvents[number]; name: string; amount: Cents; terms: string; cap: Cents; adjustment: string };
+export type CommissionEntry = { id: string; ruleId: string; gymId: string; contractId: string; event: CommissionRule["event"]; eventId: string; leadId: string; amount: Cents; day: string; status: "Pendiente" | "Aprobada" | "Rechazada"; history: { day: string; status: string }[] };
+export type TimeEntry = { id: string; gymId: string; owner: string; taskId: string; category: string; day: string; minutes: number; hourly: Cents; description: string };
+export type Partner = { id: string; name: string; role: string; responsibilities: string; share: number; notes: string };
+export type PartnerContribution = { id: string; partnerId: string; day: string; amount: Cents; kind: "Aportación" | "Adelanto" | "Reembolso" | "Retribución"; notes: string };
+export type CashFlowEntry = { id: string; month: string; label: string; incoming: Cents; outgoing: Cents };
+export type FinancialForecast = { id: string; name: string; start: string; months: 1 | 3 | 6 | 12; opening: Cents; reserve: Cents; flows: CashFlowEntry[] };
+export type ProfitabilityScenario = { adSpend: Cents; fee: Cents; misc: Cents; cpl: Cents; bookingRate: number; attendanceRate: number; conversionRate: number; monthlyFee: Cents; retention: number; variableCost: Cents; capacity?: number };
+export type GrowthScenario = { name: string; initial: number; acquisition: number; churn: number; monthlyFee: Cents; variableIncome: Cents; setup: Cents; fixedCost: Cents; variableCost: Cents; hoursPerGym: number; capacityHours: number; hiringCost: Cents; opening: Cents; investment: Cents; reserve: Cents; reinvest: number };
+export type Allocation = "Equitativo" | "Por ingresos" | "Por horas" | "Manual";
+export type FinanceState = {
+  services: AgencyService[]; plans: AgencyPlan[]; contracts: CustomerContract[]; income: RevenueEntry[];
+  expenses: ExpenseEntry[]; payments: PaymentRecord[]; invoices: InvoiceDraft[]; rules: CommissionRule[];
+  commissions: CommissionEntry[]; hours: TimeEntry[]; partners: Partner[]; contributions: PartnerContribution[];
+  forecasts: FinancialForecast[]; growth: GrowthScenario[]; allocation: Allocation; allocationWeights: Record<string, number>;
+  openingBalance: Cents; reserve: Cents;
+};
