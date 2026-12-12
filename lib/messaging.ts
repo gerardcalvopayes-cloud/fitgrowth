@@ -194,7 +194,7 @@ export function sendMessage(data: AppData, id: string, options: SendOptions) {
 }
 
 const optOut = (text: string) => [
-  "stop", "baja", "no me escribáis más", "no me escriban más", "no quiero recibir publicidad", "eliminar mi contacto",
+  "stop", "baja", "no quiero recibir más mensajes", "no me escribáis más", "no me escriban más", "no quiero recibir publicidad", "eliminar mi contacto",
   "borra mis datos", "elimina mis datos", "unsubscribe",
 ].some(phrase => matchesPhrase(text, phrase) && !(phrase === "baja" && !/^(?:baja)[.!\s]*$/i.test(text.trim()) &&
   !["dar de baja", "darme de baja", "solicito la baja", "quiero la baja", "darme la baja", "solicito baja"].some(item => matchesPhrase(text, item))));

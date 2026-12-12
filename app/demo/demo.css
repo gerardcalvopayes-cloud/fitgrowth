@@ -1,0 +1,135 @@
+.demo {
+  overflow-wrap: anywhere;
+}
+.demo :is(button, summary) {
+  cursor: pointer;
+}
+.demo button:disabled {
+  cursor: default;
+}
+.demo button {
+  white-space: normal;
+  min-height: 2.4rem;
+  height: auto;
+}
+.demo h2:not(.demo-title) {
+  font-size: 1.18rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.demo :is(.sheet, .choice, .phone) p,
+.demo aside > p {
+  font-size: 0.9rem;
+  line-height: 1.6;
+  margin-top: 0.4rem;
+  color: var(--muted-foreground);
+}
+.demo .demo-title {
+  font-size: clamp(2rem, 4vw, 3.55rem);
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.demo .sheet {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  padding: clamp(1rem, 2vw, 2rem);
+}
+.demo .segments {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--surface-strong);
+  border-radius: 0.85rem;
+  padding: 4px;
+  flex-wrap: wrap;
+}
+.demo .segments button {
+  padding: 0.5rem 0.85rem;
+  border-radius: 0.65rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.demo .segments [aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 2px 6px #0001;
+}
+.demo .choice {
+  padding: 1rem;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+  transition: border-color 0.15s;
+}
+.demo .choice:hover,
+.demo .choice[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.demo summary {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.demo .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 1rem;
+  align-items: end;
+}
+.demo .fields label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.demo .fields :is(input:not([type="checkbox"]), textarea, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0.55rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  font-weight: 400;
+}
+.demo .phone {
+  max-width: 350px;
+  margin: auto;
+  border: 8px solid #182134;
+  border-radius: 2rem;
+  background: var(--surface);
+  overflow: hidden;
+  box-shadow: 0 18px 34px #070d1726;
+}
+.demo progress {
+  border: 0;
+  border-radius: 1rem;
+  background: var(--surface-strong);
+  overflow: hidden;
+  accent-color: var(--brand);
+}
+.demo progress::-webkit-progress-bar {
+  background: var(--surface-strong);
+}
+.demo progress::-webkit-progress-value {
+  background: var(--brand);
+}
+.demo input[type="checkbox"] {
+  accent-color: var(--brand);
+}
+.demo .bg-\[var\(--brand\)\] {
+  background-color: #0758df;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .demo section.sheet {
+    animation: demo-arrive 0.22s ease-out;
+  }
+  @keyframes demo-arrive {
+    from {
+      opacity: 0.55;
+      transform: translateY(6px);
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Activity } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,7 @@ export default async function GymResultsPage({ params }: { params: Promise<{ gim
       <h1 className="mt-6 text-3xl font-bold tracking-tight sm:text-4xl">{result.name}</h1>
       <p className="mt-2 text-sm text-slate-300">Resultados comerciales del {result.scope.since} al {result.scope.until}</p>
       <p className="mt-2 text-xs text-slate-300">Demostración pública con datos de ejemplo. El acceso privado para propietarios se habilitará con autorización por gimnasio.</p>
+      <Link href="/demo?publico=gimnasio" className="mt-4 inline-block font-semibold underline">Demostraciones para gimnasios</Link>
     </header>
     <ReportValues ids={["contacts","trials","members","spend"]} metrics={result.metrics}/>
     <div className="grid gap-4 lg:grid-cols-2">

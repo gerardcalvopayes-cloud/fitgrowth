@@ -62,6 +62,7 @@ function Dashboard({ data, gymId, selectGym }: { data:AppData; gymId:string; sel
       <div><h2 className="text-2xl font-bold tracking-tight">Pulso de la agencia</h2>
         <p className="mt-1 text-sm text-[var(--muted-foreground)]">{gym?.name ?? "Todos los gimnasios"} · Rendimiento comercial y próximos pasos.</p>
       </div>
+      <Link href="/demo" className="rounded-lg bg-[#0758df] px-4 py-2 text-sm font-semibold text-white sm:ml-auto">Iniciar demostración</Link>
       <Field label="Periodo"><select className={input} value={period} onChange={event => setPeriod(event.target.value)}>
         {["30","60","90"].map(days => <option value={days} key={days}>Últimos {days} días</option>)}
       </select></Field>

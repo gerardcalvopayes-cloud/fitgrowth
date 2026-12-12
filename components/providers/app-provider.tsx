@@ -27,7 +27,7 @@ type ContextValue = {
   localIssue: "corrupt" | "unavailable" | null; hasLocalCheckpoint: boolean;
   replaceDemo: (data: AppData) => boolean; restoreCheckpoint: () => boolean; retryLocal: () => void;
 };
-const AppContext = createContext<ContextValue | null>(null);
+export const AppContext = createContext<ContextValue | null>(null);
 
 const selectedGymKey = "fitgrowth_selected_gym";
 const readGymPreference = () => {
@@ -38,7 +38,7 @@ const readGymPreference = () => {
 export function AppProvider({ children, shared }: { children: React.ReactNode; shared: boolean }) {
   const pathname = usePathname();
   const demoResults = pathname.startsWith("/resultados/");
-  const privatePanel = shared && !pathname.startsWith("/p/") && !pathname.startsWith("/reservar/") && !demoResults;
+  const privatePanel = shared && pathname !== "/demo" && !pathname.startsWith("/p/") && !pathname.startsWith("/reservar/") && !demoResults;
   const [data, setData] = useState<AppData>(() => createDemoData());
   const current = useRef(data);
   const revision = useRef<number | null>(null);
@@ -239,7 +239,7 @@ export function AppProvider({ children, shared }: { children: React.ReactNode; s
     if (access === "loading") return <p className="p-6" role="status">Cargando el espacio de equipo…</p>;
     return <WorkspaceAccess failed={access === "failed"} onSuccess={() => void reload()} />;
   }
-  if ((!shared || localPortal) && !demoResults && localIssue && pathname !== "/configuracion") {
+  if (pathname !== "/demo" && (!shared || localPortal) && !demoResults && localIssue && pathname !== "/configuracion") {
     return <main className="mx-auto max-w-lg space-y-3 p-6">
       <h1 className="text-xl font-bold">Los datos locales requieren revisión</h1>
       <p role="alert">{localIssue === "corrupt"

@@ -1,5 +1,5 @@
 "use client";
-
+import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -28,5 +28,6 @@ export function WorkspaceAccess({ onSuccess, failed = false }: { onSuccess: () =
         {error && <p role="alert">{error}</p>}
         <Button type="submit" disabled={busy}>{busy ? "Verificando…" : "Entrar"}</Button>
       </form>}
+    <Link href="/demo" className="font-semibold text-[var(--brand)]">Ver demostraciones de FitGrowth</Link>
   </main>;
 }

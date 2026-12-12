@@ -7,7 +7,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
-  Activity, ArrowUpRight, BarChart3, Building2, CalendarDays, Check, ChevronDown, ChevronsLeft,
+  Activity, Presentation, ArrowUpRight, BarChart3, Building2, CalendarDays, Check, ChevronDown, ChevronsLeft,
   ChevronsRight, CircleGauge, ClipboardCheck, Columns3, FileText, LandPlot, Menu, MessageSquareText,
   Moon, Plug, Settings2, Sun, Target, Wallet, Workflow, X, type LucideIcon,
 } from "lucide-react";
@@ -20,6 +20,7 @@ type NavGroup = { label: string; items: NavItem[] };
 const groups: NavGroup[] = [
   {label:"General",items:[
     {href:"/dashboard",label:"Dashboard",icon:CircleGauge},
+    {href:"/demo",label:"Demostraciones",icon:Presentation},
     {href:"/gimnasios",label:"Gimnasios",icon:Building2},
     {href:"/crm?vista=tasks",label:"Mis tareas",icon:ClipboardCheck},
   ]},
@@ -129,7 +130,7 @@ function Branding({ collapsed = false }: { collapsed?: boolean }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  if (["/reservar/","/p/","/resultados/"].some(prefix => pathname.startsWith(prefix))) return <>{children}</>;
+  if (pathname === "/demo" || ["/reservar/","/p/","/resultados/"].some(prefix => pathname.startsWith(prefix))) return <>{children}</>;
   return <WorkspaceShell pathname={pathname}>{children}</WorkspaceShell>;
 }
 
