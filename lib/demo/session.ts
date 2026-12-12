@@ -358,6 +358,7 @@ export function advance(run: Run, action: string, input: Decision = {}): Run {
   if (stage === "contact") return next("flow");
   if (stage === "flow") return next(thread ? "chat" : "results");
   if (stage === "chat" && thread) {
+    const handoff = "Aviso interno · Atención humana solicitada";
     if (lead.consent.status === "withdrawn" || action === "Ver resultados") return next("results");
     if (scenario === "silent") {
       const initial = thread.followUp ? data : startFollowUp(data, thread.id, at).data;
@@ -380,12 +381,22 @@ export function advance(run: Run, action: string, input: Decision = {}): Run {
       });
       if (answer.error) throw Error(answer.error);
       frame.interested = true;
-      return next("chat", answer.data, time);
+      return next("chat", {
+        ...answer.data,
+        tasks: answer.data.tasks.map((item) =>
+          item.leadId === lead.id && item.title === handoff && item.status === "pending"
+            ? { ...item, status: "completed" as const }
+            : item,
+        ),
+      }, time);
     }
     if (!input.text) throw Error("Selecciona una respuesta.");
     let reply = simulateReply(data, lead.id, time, input.text);
-    if (reply.conversations.find((t) => t.id === thread.id)?.state === "human")
-      reply = task(reply, "Aviso interno · Atención humana solicitada", time);
+    if (
+      reply.leads.find((item) => item.id === lead.id)?.consent.status !== "withdrawn" &&
+      reply.conversations.find((t) => t.id === thread.id)?.state === "human"
+    )
+      reply = task(reply, handoff, time);
     frame.interested = input.text.includes("probar una clase");
     return next("chat", reconcileFollowUps(reply, time), time);
   }

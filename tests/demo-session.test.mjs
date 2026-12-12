@@ -44,6 +44,7 @@ test("captación, recordatorio, asistencia y alta explícita sin mutar el origen
 test("la baja y la denegación impiden continuar la captación", () => {
   const run = advance(chat(), "Baja", { text: "No quiero recibir más mensajes." });
   assert.equal(current(run).lead.consent.status, "withdrawn");
+  assert.equal(metrics(run).Tareas, 0);
   assert.equal(current(advance(run, "Consultar disponibilidad")).stage, "results");
   assert.equal(metrics(chat("social", false)).Mensajes, 0);
 });
@@ -88,6 +89,7 @@ test("la intervención humana permite una respuesta manual y la solicitud de otr
   });
   run = advance(run, "Responder como comercial", { text: "Lo consultaré con el centro. ¿Vemos los horarios?" });
   assert.equal(current(run).thread.messages.at(-1).sender, "agent");
+  assert.ok(current(run).data.tasks.some(t => t.title.includes("Atención humana") && t.status === "completed"));
   run = advance(run, "Consultar disponibilidad");
   run = advance(run, "Reservar", { session: slots(run)[0].id });
   run = advance(advance(advance(run, "Reloj"), "Ir a la clase"), "Cambiar fecha");

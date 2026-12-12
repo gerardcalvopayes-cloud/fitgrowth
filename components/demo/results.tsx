@@ -286,8 +286,10 @@ export function Results({
       )}
       <p>
         Objetivo · {run.config.goal}. Próxima acción ·{" "}
-        {data.tasks.find((t) => t.leadId === lead?.id && t.status === "pending")?.title ??
-          "Revisar el recorrido con el equipo"}
+        {lead?.consent.status === "withdrawn"
+          ? "Mantener bloqueados los seguimientos por retirada del consentimiento"
+          : data.tasks.find((t) => t.leadId === lead?.id && t.status === "pending")?.title ??
+            "Revisar el recorrido con el equipo"}
         .
       </p>
       <p>
